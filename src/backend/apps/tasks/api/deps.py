@@ -4,7 +4,7 @@ from core.db import BaseAsyncUnitOfWork, get_uow
 from fastapi import Depends
 
 from apps.tasks.application.services import TaskCommandService
-from apps.tasks.domain import NullTaskEventPublisher
+from apps.tasks.infrastructure.events import TaskEventBusPublisher
 from apps.tasks.infrastructure.query_services import TaskQueryService
 from apps.tasks.infrastructure.repositories import TaskRepository
 
@@ -15,7 +15,7 @@ def get_task_command_service(uow: BaseAsyncUnitOfWork = _UOW_DEP) -> TaskCommand
     return TaskCommandService(
         uow=uow,
         repository=TaskRepository(uow.session),
-        event_publisher=NullTaskEventPublisher(),
+        event_publisher=TaskEventBusPublisher(),
     )
 
 

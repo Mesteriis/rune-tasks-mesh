@@ -24,7 +24,7 @@ function restrictedImports(patterns = []) {
 
 export default [
   {
-    ignores: ["dist/**", "coverage/**", "node_modules/**"],
+    ignores: ["dist/**", "coverage/**", "node_modules/**", "vendor/ww-ui-kit/**"],
   },
   js.configs.recommended,
   ...pluginVue.configs["flat/recommended"],

@@ -1,0 +1,357 @@
+import {
+  computed,
+  onBeforeUnmount,
+  reactive,
+  ref,
+} from "vue";
+
+import {
+  createProject,
+  createProjectGroup,
+  listProjectGroups,
+  type ProjectGroupRead,
+  type ProjectRead,
+} from "@/entities/project";
+import {
+  createTask,
+  createTaskColumn,
+  type KanbanBoardRead,
+  type KanbanColumnRead,
+  moveTask as moveTaskRequest,
+  readKanbanBoard,
+  type TaskRead,
+  type TaskStatus,
+} from "@/entities/task";
+
+interface ActivityItem {
+  id: string;
+  label: string;
+  detail: string;
+  occurredAt: string;
+}
+
+interface TaskBoardState {
+  groups: ProjectGroupRead[];
+  projects: ProjectRead[];
+  selectedProjectId: string;
+  board: KanbanBoardRead | null;
+  loading: boolean;
+  saving: boolean;
+  error: string;
+  newTaskTitle: string;
+  draggedTaskId: string;
+  activity: ActivityItem[];
+}
+
+const DEFAULT_COLUMNS = [
+  { name: "Inbox" },
+  { name: "Active" },
+  { name: "Blocked" },
+  { name: "Done" },
+] as const;
+
+export function useTaskBoard() {
+  const state = reactive<TaskBoardState>({
+    groups: [],
+    projects: [],
+    selectedProjectId: "",
+    board: null,
+    loading: false,
+    saving: false,
+    error: "",
+    newTaskTitle: "",
+    draggedTaskId: "",
+    activity: [],
+  });
+  const eventSource = ref<EventSource | null>(null);
+
+  const selectedProject = computed(() => (
+    state.projects.find((project) => project.id === state.selectedProjectId) ?? null
+  ));
+
+  function pushActivity(label: string, detail: string): void {
+    state.activity = [
+      {
+        id: randomId(),
+        label,
+        detail,
+        occurredAt: new Date().toISOString(),
+      },
+      ...state.activity,
+    ].slice(0, 30);
+  }
+
+  function findTask(taskId: string): TaskRead | null {
+    return findTaskInBoard(state.board, taskId);
+  }
+
+  async function initialize(): Promise<void> {
+    state.loading = true;
+    state.error = "";
+    try {
+      await loadProjects();
+      await ensureWorkspace();
+      await loadBoard();
+      connectEventStream();
+    } catch (error: unknown) {
+      state.error = normalizeError(error);
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  async function loadProjects(): Promise<void> {
+    const response = await listProjectGroups();
+    state.groups = [...response.groups];
+    state.projects = response.groups.flatMap((group) => [...group.projects]);
+    state.selectedProjectId = state.selectedProjectId || state.projects[0]?.id || "";
+  }
+
+  async function ensureWorkspace(): Promise<void> {
+    if (state.projects.length > 0) {
+      return;
+    }
+
+    const group = await createProjectGroup({ name: "Runa Mesh" });
+    const project = await createProject({ group_id: group.id, name: "Integration Control" });
+    state.groups = [{ ...group, projects: [project] }];
+    state.projects = [project];
+    state.selectedProjectId = project.id;
+
+    await Promise.all(
+      DEFAULT_COLUMNS.map((column, index) => createTaskColumn({
+        project_id: project.id,
+        name: column.name,
+        order: index,
+      })),
+    );
+  }
+
+  async function loadBoard(): Promise<void> {
+    if (!state.selectedProjectId) {
+      state.board = null;
+      return;
+    }
+
+    let board = await readKanbanBoard(state.selectedProjectId);
+    if (board.columns.length === 0) {
+      await Promise.all(
+        DEFAULT_COLUMNS.map((column, index) => createTaskColumn({
+          project_id: state.selectedProjectId,
+          name: column.name,
+          order: index,
+        })),
+      );
+      board = await readKanbanBoard(state.selectedProjectId);
+    }
+    state.board = board;
+  }
+
+  async function selectProject(projectId: string): Promise<void> {
+    state.selectedProjectId = projectId;
+    state.error = "";
+    await loadBoard();
+  }
+
+  async function addTask(): Promise<void> {
+    const title = state.newTaskTitle.trim();
+    const targetColumn = state.board?.columns[0];
+    if (!state.board || !targetColumn || !title) {
+      return;
+    }
+
+    const optimisticTask = buildOptimisticTask(
+      state.board.project_id,
+      targetColumn.id,
+      title,
+      statusForColumn(targetColumn),
+    );
+    state.newTaskTitle = "";
+    state.board = addTaskToBoard(state.board, optimisticTask, targetColumn.id);
+    state.saving = true;
+
+    try {
+      const created = await createTask({
+        project_id: state.board.project_id,
+        title,
+        description: "",
+        status: statusForColumn(targetColumn),
+        column_id: targetColumn.id,
+        sync_policy: "manual",
+      });
+      state.board = replaceTask(state.board, optimisticTask.id, created);
+      pushActivity("Task created", created.title);
+    } catch (error: unknown) {
+      state.error = normalizeError(error);
+      await loadBoard();
+    } finally {
+      state.saving = false;
+    }
+  }
+
+  async function moveTask(task: TaskRead, targetColumn: KanbanColumnRead): Promise<void> {
+    if (!state.board || task.column_id === targetColumn.id) {
+      return;
+    }
+
+    const previousBoard = structuredClone(state.board) as KanbanBoardRead;
+    state.board = moveTaskInBoard(state.board, task.id, targetColumn.id, statusForColumn(targetColumn));
+
+    try {
+      const moved = await moveTaskRequest(task.id, {
+        column_id: targetColumn.id,
+        status: statusForColumn(targetColumn),
+      });
+      state.board = replaceTask(state.board, task.id, moved);
+      pushActivity("Task moved", `${moved.title} -> ${targetColumn.name}`);
+    } catch (error: unknown) {
+      state.error = normalizeError(error);
+      state.board = previousBoard;
+    }
+  }
+
+  function startDrag(taskId: string): void {
+    state.draggedTaskId = taskId;
+  }
+
+  async function dropOnColumn(column: KanbanColumnRead): Promise<void> {
+    const task = findTask(state.draggedTaskId);
+    state.draggedTaskId = "";
+    if (task) {
+      await moveTask(task, column);
+    }
+  }
+
+  function connectEventStream(): void {
+    eventSource.value?.close();
+    const source = new EventSource("/api/v1/events/stream");
+    eventSource.value = source;
+
+    for (const eventName of ["task_created", "task_updated", "task_moved", "external_update_received"]) {
+      source.addEventListener(eventName, (event) => {
+        const payload = parseSsePayload(event);
+        pushActivity(eventName.replaceAll("_", " "), payload.payload?.task_id ?? "task event");
+        void loadBoard();
+      });
+    }
+  }
+
+  onBeforeUnmount(() => {
+    eventSource.value?.close();
+  });
+
+  return {
+    state,
+    selectedProject,
+    initialize,
+    selectProject,
+    addTask,
+    startDrag,
+    dropOnColumn,
+  };
+}
+
+function buildOptimisticTask(projectId: string, columnId: string, title: string, status: TaskStatus): TaskRead {
+  const now = new Date().toISOString();
+  return {
+    id: `optimistic-${randomId()}`,
+    project_id: projectId,
+    title,
+    description: "",
+    status,
+    column_id: columnId,
+    created_at: now,
+    updated_at: now,
+    sync_policy: "manual",
+    external_links: [],
+  };
+}
+
+function addTaskToBoard(board: KanbanBoardRead, task: TaskRead, columnId: string): KanbanBoardRead {
+  return {
+    ...board,
+    columns: board.columns.map((column) => (
+      column.id === columnId ? { ...column, tasks: [task, ...column.tasks] } : column
+    )),
+  };
+}
+
+function moveTaskInBoard(
+  board: KanbanBoardRead,
+  taskId: string,
+  columnId: string,
+  status: TaskStatus,
+): KanbanBoardRead {
+  let movedTask: TaskRead | null = null;
+  const columnsWithoutTask = board.columns.map((column) => {
+    const remainingTasks = column.tasks.filter((task) => {
+      if (task.id === taskId) {
+        movedTask = { ...task, column_id: columnId, status };
+        return false;
+      }
+      return true;
+    });
+    return { ...column, tasks: remainingTasks };
+  });
+
+  if (!movedTask) {
+    return board;
+  }
+
+  return {
+    ...board,
+    columns: columnsWithoutTask.map((column) => (
+      column.id === columnId ? { ...column, tasks: [movedTask as TaskRead, ...column.tasks] } : column
+    )),
+  };
+}
+
+function replaceTask(board: KanbanBoardRead | null, taskId: string, replacement: TaskRead): KanbanBoardRead | null {
+  if (!board) {
+    return null;
+  }
+  return {
+    ...board,
+    columns: board.columns.map((column) => ({
+      ...column,
+      tasks: column.tasks.map((task) => (task.id === taskId ? replacement : task)),
+    })),
+  };
+}
+
+function findTaskInBoard(board: KanbanBoardRead | null, taskId: string): TaskRead | null {
+  return board?.columns.flatMap((column) => [...column.tasks]).find((task) => task.id === taskId) ?? null;
+}
+
+function statusForColumn(column: KanbanColumnRead): TaskStatus {
+  const normalizedName = column.name.toLowerCase();
+  if (normalizedName.includes("active")) {
+    return "in_progress";
+  }
+  if (normalizedName.includes("blocked")) {
+    return "blocked";
+  }
+  if (normalizedName.includes("done")) {
+    return "done";
+  }
+  return "todo";
+}
+
+function normalizeError(error: unknown): string {
+  return error instanceof Error ? error.message : "Task mesh request failed.";
+}
+
+function randomId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function parseSsePayload(event: Event): { payload?: { task_id?: string } } {
+  if (!(event instanceof MessageEvent) || typeof event.data !== "string") {
+    return {};
+  }
+  try {
+    return JSON.parse(event.data) as { payload?: { task_id?: string } };
+  } catch {
+    return {};
+  }
+}

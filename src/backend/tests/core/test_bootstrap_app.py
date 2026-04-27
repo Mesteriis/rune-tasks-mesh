@@ -46,7 +46,7 @@ def test_create_app_uses_explicit_settings_without_calling_global_settings(
     app = bootstrap_app_module.create_app(settings=settings)
 
     assert app.title == "Explicit App"
-    assert str(app.url_path_for("read_root")) == "/"
+    assert str(app.url_path_for("read_root")) == "/api/meta"
 
 
 def test_create_app_registers_runtime_cleanup_handlers(monkeypatch: pytest.MonkeyPatch) -> None:

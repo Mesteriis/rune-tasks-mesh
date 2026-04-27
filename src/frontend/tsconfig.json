@@ -7,6 +7,16 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./*"],
+      "@ww/core": ["./vendor/ww-ui-kit/packages/core/src/index.ts"],
+      "@ww/core/*": ["./vendor/ww-ui-kit/packages/core/src/*"],
+      "@ww/page-templates": ["./vendor/ww-ui-kit/packages/page-templates/src/index.ts"],
+      "@ww/page-templates/*": ["./vendor/ww-ui-kit/packages/page-templates/src/*"],
+      "@ww/primitives": ["./vendor/ww-ui-kit/packages/primitives/src/index.ts"],
+      "@ww/primitives/*": ["./vendor/ww-ui-kit/packages/primitives/src/*"],
+      "@ww/themes": ["./vendor/ww-ui-kit/packages/themes/src/index.ts"],
+      "@ww/themes/*": ["./vendor/ww-ui-kit/packages/themes/src/*"],
+      "@ww/tokens": ["./vendor/ww-ui-kit/packages/tokens/src/index.ts"],
+      "@ww/tokens/*": ["./vendor/ww-ui-kit/packages/tokens/src/*"],
       "@/app/*": ["./app/*"],
       "@/pages/*": ["./pages/*"],
       "@/features/*": ["./features/*"],
@@ -22,5 +32,6 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node", "vitest/globals"]
   },
-  "include": ["**/*.ts", "**/*.d.ts", "**/*.tsx", "**/*.vue"]
+  "include": ["**/*.ts", "**/*.d.ts", "**/*.tsx", "**/*.vue"],
+  "exclude": ["vendor/ww-ui-kit/**"]
 }

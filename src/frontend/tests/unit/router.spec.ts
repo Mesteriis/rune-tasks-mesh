@@ -25,7 +25,6 @@ describe("router", () => {
     await flushPromises();
 
     expect(router.currentRoute.value.name).toBe("not-found");
-    expect(wrapper.text()).toContain("Route not found");
     expect(wrapper.text()).toContain("Page not found");
   });
 });

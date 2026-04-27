@@ -163,6 +163,28 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     resolve: {
       alias: {
+        "@ww/core/styles.css": fileURLToPath(
+          new URL("./vendor/ww-ui-kit/packages/core/src/styles/index.css", import.meta.url),
+        ),
+        "@ww/core": fileURLToPath(new URL("./vendor/ww-ui-kit/packages/core/src", import.meta.url)),
+        "@ww/page-templates/styles.css": fileURLToPath(
+          new URL("./vendor/ww-ui-kit/packages/page-templates/src/styles/index.css", import.meta.url),
+        ),
+        "@ww/page-templates": fileURLToPath(
+          new URL("./vendor/ww-ui-kit/packages/page-templates/src", import.meta.url),
+        ),
+        "@ww/primitives": fileURLToPath(new URL("./vendor/ww-ui-kit/packages/primitives/src", import.meta.url)),
+        "@ww/themes/theme-belovodye.css": fileURLToPath(
+          new URL("./vendor/ww-ui-kit/packages/themes/src/theme-belovodye.css", import.meta.url),
+        ),
+        "@ww/themes/theme-dark.css": fileURLToPath(
+          new URL("./vendor/ww-ui-kit/packages/themes/src/theme-dark.css", import.meta.url),
+        ),
+        "@ww/themes/theme-light.css": fileURLToPath(
+          new URL("./vendor/ww-ui-kit/packages/themes/src/theme-light.css", import.meta.url),
+        ),
+        "@ww/themes": fileURLToPath(new URL("./vendor/ww-ui-kit/packages/themes/src", import.meta.url)),
+        "@ww/tokens": fileURLToPath(new URL("./vendor/ww-ui-kit/packages/tokens/src", import.meta.url)),
         "@": fileURLToPath(new URL("./", import.meta.url)),
         "@/app": fileURLToPath(new URL("./app", import.meta.url)),
         "@/pages": fileURLToPath(new URL("./pages", import.meta.url)),

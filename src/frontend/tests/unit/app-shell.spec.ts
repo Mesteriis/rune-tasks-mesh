@@ -5,8 +5,8 @@ import App from "@/app/App.vue";
 import { createAppRouter } from "@/app/router";
 
 describe("App shell", () => {
-  it("mounts the shell and renders the home route inside it", async () => {
-    mockHealthResponse();
+  it("mounts the app and renders the task mesh route", async () => {
+    mockTaskMeshResponses();
 
     const router = createAppRouter(createMemoryHistory());
 
@@ -21,29 +21,45 @@ describe("App shell", () => {
 
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Fullstack template frontend");
-    expect(wrapper.text()).toContain("This is the template baseline");
-    expect(wrapper.text()).toContain("Template baseline");
+    expect(wrapper.text()).toContain("Runa Task Mesh");
+    expect(wrapper.text()).toContain("Task orchestration mesh");
+    expect(wrapper.text()).toContain("Integration Control");
   });
 });
 
-function mockHealthResponse() {
+function mockTaskMeshResponses() {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: "ok",
-        service: "Fullstack Template API",
-        checks: [
+    vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        groups: [
           {
-            name: "postgresql",
-            status: "ok",
-            detail: "reachable",
+            id: "group-1",
+            name: "Runa Mesh",
+            projects: [{ id: "project-1", group_id: "group-1", name: "Integration Control" }],
           },
         ],
-      }),
-    } satisfies Partial<Response>),
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        project_id: "project-1",
+        project_name: "Integration Control",
+        columns: [
+          {
+            id: "column-1",
+            project_id: "project-1",
+            name: "Inbox",
+            order: 0,
+            tasks: [],
+          },
+        ],
+      })),
   );
+}
+
+function jsonResponse(payload: unknown): Partial<Response> {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => payload,
+  };
 }

@@ -13,13 +13,8 @@ if [[ -z "$branch" ]]; then
 fi
 branch="${branch//\//-}"
 
-backend_image="registry.local/template-backend"
-frontend_image="registry.local/template-frontend"
+backend_image="registry.local/runa-task-mesh"
 
 docker build -f "$repo_root/docker/Dockerfile" --target backend -t "$backend_image:$sha" "$repo_root"
 docker tag "$backend_image:$sha" "$backend_image:latest"
 docker tag "$backend_image:$sha" "$backend_image:$branch"
-
-docker build -f "$repo_root/docker/Dockerfile" --target frontend -t "$frontend_image:$sha" "$repo_root"
-docker tag "$frontend_image:$sha" "$frontend_image:latest"
-docker tag "$frontend_image:$sha" "$frontend_image:$branch"

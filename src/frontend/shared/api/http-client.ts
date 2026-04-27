@@ -79,7 +79,9 @@ export const httpClient = createHttpClient({
 });
 
 function buildUrl(baseUrl: string, path: string): URL {
-  return new URL(path, `${baseUrl}/`);
+  const normalizedBaseUrl = baseUrl.trim();
+  const fallbackOrigin = globalThis.location?.origin ?? "http://localhost";
+  return new URL(path, `${normalizedBaseUrl || fallbackOrigin}/`);
 }
 
 async function normalizeHttpError(response: Response): Promise<NormalizedApiError> {

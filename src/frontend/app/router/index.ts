@@ -12,8 +12,8 @@ export const routes: RouteRecordRaw[] = [
     name: "home",
     component: () => import("@/pages/home/ui/HomePage.vue"),
     meta: {
-      title: "Fullstack template frontend",
-      description: "Layered shell, shared UI boundary, typed API access and a reference system slice.",
+      title: "Runa Task Mesh",
+      description: "Local-first task orchestration workspace.",
       lazy: true,
     },
   },

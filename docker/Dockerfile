@@ -11,37 +11,9 @@ COPY src/backend/pyproject.toml src/backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 
-FROM python:3.11-slim AS backend
-
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/app/src/backend
-ENV PATH=/opt/venv/bin:${PATH}
-
-WORKDIR /app
-
-RUN addgroup --system app && adduser --system --ingroup app app
-
-COPY --from=backend-builder /opt/venv /opt/venv
-COPY alembic.ini /app/alembic.ini
-COPY migrations /app/migrations
-COPY src/backend /app/src/backend
-COPY --chmod=755 docker/entrypoints/backend.sh /usr/local/bin/backend-entrypoint.sh
-COPY --chmod=755 docker/runs/backend.sh /usr/local/bin/backend-run.sh
-
-EXPOSE 8000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/system/health')"
-
-USER app
-
-ENTRYPOINT ["/usr/local/bin/backend-entrypoint.sh"]
-CMD ["/usr/local/bin/backend-run.sh"]
-
-
 FROM node:22-alpine AS frontend-builder
 
-ARG APP__NAME=Fullstack\ Template\ API
+ARG APP__NAME=Runa\ Task\ Mesh
 ARG APP__VERSION=0.1.0
 ARG APP__ENVIRONMENT=local
 ARG OBSERVABILITY__ENABLED=true
@@ -90,16 +62,30 @@ COPY src/frontend ./
 RUN pnpm build
 
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS frontend
+FROM python:3.11-slim AS backend
 
-COPY docker/nginx/default.conf /etc/nginx/templates/default.conf.template
-COPY --chmod=755 docker/entrypoints/frontend.sh /usr/local/bin/frontend-entrypoint.sh
-COPY --chmod=755 docker/runs/frontend.sh /usr/local/bin/frontend-run.sh
-COPY --from=frontend-builder /workspace/src/frontend/dist /usr/share/nginx/html
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app/src/backend
+ENV PATH=/opt/venv/bin:${PATH}
 
-EXPOSE 8080
+WORKDIR /app
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/
+RUN addgroup --system app && adduser --system --ingroup app app
 
-ENTRYPOINT ["/usr/local/bin/frontend-entrypoint.sh"]
-CMD ["/usr/local/bin/frontend-run.sh"]
+COPY --from=backend-builder /opt/venv /opt/venv
+COPY alembic.ini /app/alembic.ini
+COPY migrations /app/migrations
+COPY src/backend /app/src/backend
+COPY --from=frontend-builder /workspace/src/frontend/dist /app/src/frontend/dist
+COPY --chmod=755 docker/entrypoints/backend.sh /usr/local/bin/backend-entrypoint.sh
+COPY --chmod=755 docker/runs/backend.sh /usr/local/bin/backend-run.sh
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/system/health')"
+
+USER app
+
+ENTRYPOINT ["/usr/local/bin/backend-entrypoint.sh"]
+CMD ["/usr/local/bin/backend-run.sh"]

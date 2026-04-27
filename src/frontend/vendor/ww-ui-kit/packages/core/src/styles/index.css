@@ -1,0 +1,64 @@
+@import './reset.css';
+@import './global.css';
+@import './motion.css';
+@import './button.css';
+@import './field.css';
+@import './input.css';
+@import './layout.css';
+@import './selection.css';
+@import './display.css';
+@import './feedback.css';
+@import './overlay.css';
+@import './disclosure.css';
+@import './navigation.css';
+@import './tabs.css';
+@import './empty-state.css';
+@import './advanced.css';
+
+@keyframes ui-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-shimmer {
+  to {
+    transform: translateX(62.5%);
+  }
+}
+
+@keyframes ui-button-border-flow {
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes ui-button-color-shift {
+  from {
+    background-position: 180% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-button::before,
+  .ui-button::after {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0 !important;
+  }
+
+  .ui-button__spinner,
+  .ui-spinner,
+  .ui-skeleton::after,
+  .ui-skeleton,
+  .ui-progress__linear-indicator,
+  .ui-progress__circular-indicator {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -4,6 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from api import api_router
+from core.bootstrap.frontend import mount_frontend
 from core.bootstrap.system import close_system_redis_clients
 from core.db import dispose_async_engine
 from core.errors import PlatformError
@@ -41,7 +42,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     app.add_event_handler("shutdown", dispose_async_engine)
     app.add_event_handler("shutdown", close_system_redis_clients)
 
-    @app.get("/", tags=["meta"], response_model=ServiceMetadata)
+    @app.get(f"{runtime_settings.api.prefix}/meta", tags=["meta"], response_model=ServiceMetadata)
     async def read_root() -> ServiceMetadata:
         return ServiceMetadata(
             service=runtime_settings.app.name,
@@ -51,4 +52,5 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             readiness=f"{runtime_settings.api.prefix}/v1/system/readyz",
         )
 
+    mount_frontend(app)
     return app

@@ -14,7 +14,7 @@ def test_system_health_contract_is_aligned_across_spec_backend_and_frontend(
     client: TestClient,
     reverse: Callable[[str], str],
 ) -> None:
-    root_response = client.get("/")
+    root_response = client.get("/api/meta")
     root_payload = root_response.json()
 
     assert root_response.status_code == 200
@@ -28,7 +28,7 @@ def test_system_health_contract_is_aligned_across_spec_backend_and_frontend(
     assert health_response.status_code == 200
     assert health_payload == {
         "status": "ok",
-        "service": "Fullstack Template API",
+        "service": "Runa Task Mesh",
         "checks": [
             {"name": "postgres", "status": "ok", "detail": None},
             {"name": "redis", "status": "ok", "detail": None},
@@ -78,7 +78,7 @@ def test_error_health_contract_keeps_the_same_shape(
     assert response.status_code == 503
     assert set(payload) == {"status", "service", "checks"}
     assert payload["status"] == "error"
-    assert payload["service"] == "Fullstack Template API"
+    assert payload["service"] == "Runa Task Mesh"
     assert payload["checks"] == [
         {"name": "postgres", "status": "error", "detail": "database unavailable"},
         {"name": "redis", "status": "ok", "detail": None},

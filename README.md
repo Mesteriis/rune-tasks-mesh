@@ -1,241 +1,121 @@
-# Fullstack Template
+# Runa Task Mesh
 
-`Fullstack Template` is a reusable engineering template for teams that want a
-strict fullstack baseline instead of an empty starter.
+Runa Task Mesh is a local-first task orchestration and integration control
+plane. PostgreSQL is the local source of truth; Jira, GitHub, GitLab, Gitea,
+TeamCity and Telegram are integration surfaces.
 
-It is designed to make the first 5 to 10 minutes in the repository predictable:
+This project is based on `Mesteriis/fullstack-template` and keeps its backend
+bounded-context layout, async Unit of Work, repository/query-service split,
+strict typing and ADR-driven governance. The browser workspace uses vendored
+`ww-ui-kit` Vue components and styles, but the production runtime is one
+FastAPI-served app container.
 
-- what the template is;
-- what is already implemented;
-- how to run it locally;
-- which rules are mandatory;
-- which files are the source of truth;
-- which parts are only baseline/reference slices, not finished product features.
+## What Is Implemented
 
-## What Is Included
+- Project groups and projects
+- Task columns and tasks
+- External link persistence model
+- Kanban board read model with batched columns, tasks and links
+- Task create, update and move commands with explicit commits
+- Internal async event dispatcher
+- SSE stream at `/api/v1/events/stream`
+- FastAPI-served Vue workspace at `/`
+- Kanban board with drag/drop moves, optimistic updates, project selector and
+  activity feed
 
-- `src/backend/`: FastAPI backend with bounded-context layout, typed settings,
-  explicit Unit of Work, structured error model, observability bootstrap,
-  pytest/Testcontainers baseline, and import-boundary enforcement.
-- `src/frontend/`: Vue 3 frontend with layered `app/pages/features/entities/shared`
-  structure, router + shell, local UI adapter boundary, typed config, shared API
-  client, OpenAPI-derived generated API bindings, frontend observability baseline,
-  and unit/component tests.
-- `specs/`: contract-first source artifacts. OpenAPI lives here and remains the
-  canonical HTTP API contract.
-- `docs/adr/`: architecture decisions, engineering governance, and sample
-  domain/product ADRs used as reference material for derived projects.
-- `scripts/`, `Makefile`, `.pre-commit-config.yaml`: local and CI quality gates
-  that enforce the template instead of leaving rules as documentation only.
-- `docker/`, `migrations/`, `.github/`, `.gitea/`: baseline delivery and CI/CD
-  assets for reuse.
+## Architecture
 
-## Current Status
+```text
+src/
+  backend/
+    api/
+    apps/
+      projects/
+      tasks/
+      sync/
+      system/
+    core/
+    runtime/
+    main.py
+  frontend/
+    app/
+    pages/
+    features/
+    entities/
+    shared/
+```
 
-This repository is a template baseline, not a finished product.
+Layering rules:
 
-What is production-oriented already:
+- domain models are framework-free dataclasses/enums;
+- writes go through repositories and explicit Unit of Work commits;
+- reads go through query services and typed read models;
+- API handlers stay thin transport adapters;
+- sync and integration logic must stay outside the domain layer.
 
-- repository governance and self-checks;
-- backend and frontend architecture boundaries;
-- observability baseline on both sides;
-- testing, linting, type checking, security and Docker build paths;
-- one end-to-end reference slice built around system health.
+## Local Runtime
 
-What is intentionally still baseline/reference:
-
-- the business/domain surface is intentionally thin;
-- frontend homepage explains the template instead of acting like a real dashboard;
-- local `shared/ui` primitives are adapters, not a branded design system;
-- product ADRs describe reference domain decisions, not a claim that the full
-  product is already implemented here.
-
-## Quick Start
-
-Public docs site:
-
-- `https://mesteriis.github.io/fullstack-template/`
-
-1. Copy the shared env file:
+1. Create `.env`:
 
    ```bash
    make init-env
    ```
 
-   Backend env namespaces are section-scoped: `APP__`, `API__`, `DB__`,
-   `BROKER__`, `SYSTEM__`, `OBSERVABILITY__`. Frontend reads the same root `.env`, derives
-   its shared app/observability defaults from those namespaces, and only exposes
-   a safe frontend subset plus optional `VITE_*` overrides to browser code.
-
-2. Install dependencies and hooks:
+2. Start PostgreSQL, Redis and the FastAPI app:
 
    ```bash
-   make bootstrap
+   docker compose --env-file .env up --build
    ```
 
-   `pre-commit` stays path-scoped for fast local feedback. `pre-push` now runs
-   the full `make ci` pipeline before anything is sent to CI.
+3. Open:
 
-3. Choose one local runtime mode.
+   - App workspace: `http://localhost:8000/`
+   - API docs: `http://localhost:8000/docs`
+   - Health endpoint: `http://localhost:8000/api/v1/system/health`
+   - Metadata: `http://localhost:8000/api/meta`
+   - SSE stream: `http://localhost:8000/api/v1/events/stream`
 
-   Full Docker ensemble:
+Manual development still uses the template tooling:
 
-   ```bash
-   make compose-up
-   ```
-
-   Manual mode:
-   start PostgreSQL and Redis yourself, for example:
-
-   ```bash
-   docker run -d --name fullstack-template-postgres \
-     -e POSTGRES_USER=fullstack_template \
-     -e POSTGRES_PASSWORD=fullstack_template \
-     -e POSTGRES_DB=fullstack_template \
-     -p 5432:5432 postgres:17
-
-   docker run -d --name fullstack-template-redis \
-     -p 6379:6379 redis:7-alpine
-   ```
-
-4. Manual mode only: apply migrations:
-
-   ```bash
-   cd src/backend && make migrate
-   ```
-
-5. Manual mode only: run the backend:
-
-   ```bash
-   cd src/backend && uv run uvicorn main:app --reload
-   ```
-
-6. Manual mode only: run the frontend in another terminal:
-
-   ```bash
-   cd src/frontend && make dev
-   ```
-
-## Local URLs
-
-- Frontend shell: `http://localhost:5173/`
-- Backend root metadata: `http://localhost:8000/`
-- Backend API docs: `http://localhost:8000/docs`
-- Health endpoint: `http://localhost:8000/api/v1/system/health`
-- Readiness endpoint: `http://localhost:8000/api/v1/system/readyz`
-- Liveness endpoint: `http://localhost:8000/api/v1/system/livez`
-
-## Daily Commands
-
-- `make doctor`: validate required tooling and repository invariants
-- `make init-env`: create or refresh the shared `.env`
-- `make check`: run repository invariants
-- `make lint`: run backend, frontend and repo linting
-- `make test`: run backend and frontend tests
-- `make frontend-api-generate`: regenerate frontend API bindings from OpenAPI
-- `make contract-test`: run cross-app contract checks from `tests/contract/`
-- `make e2e-test`: run root-level smoke scenarios from `tests/e2e/`
-- `make build`: run type checks and frontend build
-- `make docs-build`: build the GitHub Pages documentation portal
-- `make docs-dev`: run the GitHub Pages documentation portal locally
-- `make compose-up`: start the root Docker ensemble
-- `make compose-down`: stop the root Docker ensemble
-- `make ci`: run the full golden-master local pipeline
-
-App-local command surfaces also exist:
-
-- `cd src/backend && make help`
-- `cd src/frontend && make help`
-
-## Docker Compose
-
-- Full local ensemble: `make compose-up`
-- Backend-only stack: `docker compose --env-file .env -f src/backend/docker-compose.yml up --build`
-- Frontend-only shell: `docker compose --env-file .env -f src/frontend/docker-compose.yml up --build`
-
-Notes:
-
-- root compose starts `postgres`, `redis`, `backend`, and `frontend`;
-- backend compose starts `postgres`, `redis`, and `backend`;
-- frontend compose starts only the nginx-served frontend shell and proxies `/api`
-  to `BACKEND_UPSTREAM`, which defaults to `http://host.docker.internal:8000`.
-- backend migration tests use `pytest-alembic` plus `testcontainers`; they create
-  a dedicated PostgreSQL database inside the test container and never run
-  against a live local database.
-- if local ports are busy, override `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`,
-  `BACKEND_HOST_PORT`, or `FRONTEND_HOST_PORT` for the compose command.
-
-## Repository Structure
-
-```text
-.
-├── src/
-│   ├── backend/        # FastAPI service, runtime, tests, migrations ownership
-│   └── frontend/       # Vue 3 app, layered UI boundary, frontend tests
-├── docs/
-│   ├── getting-started.md
-│   ├── template/
-│   ├── frontend/
-│   └── adr/
-├── specs/              # canonical OpenAPI / AsyncAPI / JSON Schema contracts
-├── scripts/            # repository checks and local automation entrypoints
-├── docker/             # reusable container/runtime assets
-├── migrations/         # Alembic migrations
-├── Makefile
-└── .pre-commit-config.yaml
+```bash
+cd src/backend && uv run uvicorn main:app --reload
+cd src/frontend && pnpm dev
 ```
 
-## Source Of Truth
+## Quality Gates
 
-- HTTP API contract: [specs/openapi/platform.openapi.yaml](./specs/openapi/platform.openapi.yaml)
-- Contract-first rules: [specs/README.md](./specs/README.md)
-- Parity enforcement: [scripts/check_http_contract_parity.py](./scripts/check_http_contract_parity.py)
-  This check derives the expected HTTP surface from OpenAPI and compares it with backend runtime OpenAPI and frontend bindings.
-- Frontend generated API: [src/frontend/shared/api/generated/platform-api.ts](./src/frontend/shared/api/generated/platform-api.ts)
-- Template philosophy: [docs/template/PHILOSOPHY.md](./docs/template/PHILOSOPHY.md)
-- Architecture reading map: [docs/adr/INDEX.md](./docs/adr/INDEX.md)
-- Contribution workflow: [CONTRIBUTING.md](./CONTRIBUTING.md)
-- Local/CI control plane: [Makefile](./Makefile), [scripts/](./scripts/), [.pre-commit-config.yaml](./.pre-commit-config.yaml)
+Backend:
 
-If implementation and documentation disagree, fix the disagreement. The repo is
-not supposed to rely on tribal knowledge.
+```bash
+uv run --project src/backend ruff check src/backend tests
+uv run --project src/backend mypy src/backend/apps/projects src/backend/apps/tasks src/backend/apps/sync src/backend/core/events
+uv run --project src/backend pytest
+```
 
-## Reference Slice Already Implemented
+Frontend:
 
-The current canonical reference slice is `system health`.
+```bash
+pnpm --dir src/frontend lint
+pnpm --dir src/frontend type-check
+pnpm --dir src/frontend test:unit
+pnpm --dir src/frontend build
+```
 
-It includes:
+Docker:
 
-- backend endpoints under `/api/v1/system/health`, `/readyz`, `/livez`;
-- typed backend contracts for readiness and dependency checks;
-- concurrent dependency probing bounded by settings-driven timeout rules;
-- safe externally-exposed failure details with structured backend logs for operators;
-- a frontend feature that reads the health contract through the shared API client;
-- homepage composition that demonstrates the layered frontend shell;
-- tests on backend API behavior and frontend rendering.
+```bash
+docker build -f docker/Dockerfile --target backend .
+```
 
-Treat this slice as a sample of how to build the next bounded context or feature,
-not as the beginning of a product dashboard.
+## Slice Status
 
-## What To Read First
+- Slice 1: core models, migrations and CRUD API
+- Slice 2: FastAPI-served Kanban workspace with SSE client
+- Slice 3: integration adapter base
+- Slice 4: sync engine
+- Slice 5: MCP adapter
+- Slice 6: Telegram bot adapter
 
-1. This `README.md`
-2. [docs/getting-started.md](./docs/getting-started.md) or the public docs portal at `https://mesteriis.github.io/fullstack-template/`
-3. [CONTRIBUTING.md](./CONTRIBUTING.md)
-4. [docs/adr/INDEX.md](./docs/adr/INDEX.md)
-
-## What To Customize For A Real Project
-
-- application name, env values and deployment metadata;
-- domain-specific OpenAPI/AsyncAPI/JSON Schema contracts in `specs/`;
-- bounded contexts under `src/backend/apps/`;
-- frontend pages/features/entities built on top of the shared UI/API boundaries;
-- external observability endpoints and GlitchTip/OTLP settings;
-- product/domain ADRs to match the real problem space;
-- CI secrets, container registry settings and deployment topology.
-
-## Notes For Derived Projects
-
-- Keep the strictness if you keep the scope.
-- Remove unused template parts deliberately instead of weakening checks in place.
-- Do not treat the reference slice or sample ADRs as mandatory product shape.
+See `docs/adr/product/1100-local-first-task-mesh-source-of-truth.md` and
+`docs/adr/product/1101-fastapi-served-task-workspace.md` for the current product
+architecture decisions.

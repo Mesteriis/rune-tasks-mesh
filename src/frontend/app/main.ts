@@ -1,4 +1,8 @@
+import "@ww/themes/theme-light.css";
+import "@ww/core/styles.css";
+import "@ww/page-templates/styles.css";
 import "@/shared/ui/styles/index.css";
+import "@/shared/ui/styles/task-mesh.css";
 
 import { createApp } from "vue";
 
