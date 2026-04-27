@@ -1,5 +1,6 @@
 import asyncio
 import time
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -15,6 +16,46 @@ class _HealthyPort:
 
     async def ping_redis(self) -> None:
         return None
+
+    async def queue_depth(self, queue_name: str) -> int:
+        return 0
+
+    async def latest_backup_timestamps(self) -> dict[str, datetime | None]:
+        return {
+            "last_backup_at": None,
+            "last_successful_backup_at": None,
+            "last_failed_backup_at": None,
+        }
+
+    async def latest_sync_at(self) -> None:
+        return None
+
+    async def failed_jobs_count(self) -> int:
+        return 0
+
+    async def latest_backup_duration_ms(self) -> None:
+        return None
+
+    async def latest_sync_duration_ms(self) -> None:
+        return None
+
+    async def tasks_count(self) -> int:
+        return 0
+
+    async def events_count(self) -> int:
+        return 0
+
+    async def latest_backup_status(self) -> None:
+        return None
+
+    async def latest_sync_status(self) -> None:
+        return None
+
+    async def adapter_statuses(self) -> dict[str, str]:
+        return {}
+
+    async def list_dead_letter_jobs(self, *, limit: int = 100) -> tuple[Any, ...]:
+        return ()
 
 
 class _TimeoutDatabasePort(_HealthyPort):

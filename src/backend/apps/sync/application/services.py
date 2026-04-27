@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from time import perf_counter
 from typing import Protocol
 from uuid import UUID
 
@@ -42,16 +43,51 @@ class SyncCommandService:
         *,
         provider: ExternalProvider,
         since: datetime,
+        group_id: UUID | None = None,
         strategy: SyncConflictStrategy = SyncConflictStrategy.LAST_WRITE_WINS,
     ) -> SyncRunRead:
         adapter = self.adapter_registry.get_adapter(provider)
         if adapter is None:
             raise ResourceNotFoundError(resource="integration adapter", details={"provider": provider.value})
 
-        external_tasks = await adapter.fetch_updates(since)
-        results = tuple(
-            [await self._merge_external_update(external_task, strategy=strategy) for external_task in external_tasks]
-        )
+        started_at = datetime.now(UTC)
+        started_perf = perf_counter()
+        try:
+            external_tasks = await adapter.fetch_updates(since)
+            results = tuple(
+                [
+                    await self._merge_external_update(external_task, strategy=strategy)
+                    for external_task in external_tasks
+                ]
+            )
+            duration_ms = _duration_ms(started_perf)
+            await self.repository.record_sync_run(
+                provider=provider,
+                group_id=group_id,
+                status="completed",
+                processed=len(results),
+                conflicts=sum(1 for result in results if result.conflict),
+                duration_ms=duration_ms,
+                started_at=started_at,
+                completed_at=datetime.now(UTC),
+                error=None,
+            )
+        except Exception as exc:
+            await self.uow.rollback()
+            await self.repository.record_sync_run(
+                provider=provider,
+                group_id=group_id,
+                status="failed",
+                processed=0,
+                conflicts=0,
+                duration_ms=_duration_ms(started_perf),
+                started_at=started_at,
+                completed_at=datetime.now(UTC),
+                error=str(exc),
+            )
+            await self.uow.commit()
+            raise
+
         await self.uow.commit()
         for result in results:
             await self.event_publisher.publish_sync_result(result)
@@ -84,7 +120,7 @@ class SyncCommandService:
         providers = await self.repository.list_group_providers(group_id)
         return tuple(
             [
-                await self.pull_provider_updates(provider=provider, since=since, strategy=strategy)
+                await self.pull_provider_updates(provider=provider, since=since, group_id=group_id, strategy=strategy)
                 for provider in providers
             ]
         )
@@ -194,6 +230,10 @@ def _external_task_from_payload(payload: NormalizedExternalTaskIn) -> ExternalTa
         snapshot=payload.snapshot,
         task_id=payload.task_id,
     )
+
+
+def _duration_ms(started_perf: float) -> int:
+    return max(0, int((perf_counter() - started_perf) * 1000))
 
 
 __all__ = ["SyncCommandService", "SyncEventPublisher"]

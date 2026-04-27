@@ -5,7 +5,13 @@ from core.db import BaseAsyncUnitOfWork, get_uow
 from core.settings import Settings, get_settings
 from fastapi import Depends
 
-from apps.backup.application import BackupCommandService, BackupOrchestrator, BackupQueryService, LocalBackupWriter
+from apps.backup.application import (
+    BackupCommandService,
+    BackupOrchestrator,
+    BackupQueryService,
+    BackupRestoreService,
+    LocalBackupWriter,
+)
 from apps.backup.infrastructure import BackupEventBusPublisher, BackupRepository, GitBackupAdapter, GitBackupSettings
 
 _UOW_DEP = Depends(get_uow)
@@ -50,9 +56,28 @@ def get_backup_orchestrator(
 BackupOrchestratorDep = Annotated[BackupOrchestrator, Depends(get_backup_orchestrator)]
 BackupQueryServiceDep = Annotated[BackupQueryService, Depends(get_backup_query_service)]
 
+
+def get_backup_restore_service(
+    uow: BaseAsyncUnitOfWork = _UOW_DEP,
+    settings: Settings = Depends(get_settings),
+) -> BackupRestoreService:
+    return BackupRestoreService(
+        uow=uow,
+        repository=BackupRepository(uow.session),
+        storage_adapter=GitBackupAdapter(
+            settings=_git_backup_settings(settings),
+            writer=LocalBackupWriter(),
+        ),
+    )
+
+
+BackupRestoreServiceDep = Annotated[BackupRestoreService, Depends(get_backup_restore_service)]
+
 __all__ = [
     "BackupOrchestratorDep",
     "BackupQueryServiceDep",
+    "BackupRestoreServiceDep",
     "get_backup_orchestrator",
     "get_backup_query_service",
+    "get_backup_restore_service",
 ]

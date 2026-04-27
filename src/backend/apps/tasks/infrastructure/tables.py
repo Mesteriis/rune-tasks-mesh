@@ -9,6 +9,7 @@ task_columns_table = Table(
     Column("project_id", SqlUuid(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
     Column("name", String(length=120), nullable=False),
     Column("column_order", Integer, nullable=False),
+    Column("entity_version", Integer(), nullable=False, default=1),
     CheckConstraint("column_order >= 0", name="task_columns_column_order_non_negative"),
 )
 Index("ix_task_columns_project_id_order", task_columns_table.c.project_id, task_columns_table.c.column_order)
@@ -25,6 +26,7 @@ tasks_table = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("sync_policy", String(length=40), nullable=False),
+    Column("entity_version", Integer(), nullable=False, default=1),
     CheckConstraint(
         "status in ('todo', 'in_progress', 'blocked', 'done', 'archived')",
         name="tasks_status_supported",
@@ -48,6 +50,7 @@ external_links_table = Table(
     Column("last_sync_at", DateTime(timezone=True), nullable=True),
     Column("sync_state", String(length=40), nullable=False),
     Column("external_snapshot", JSON, nullable=False),
+    Column("entity_version", Integer(), nullable=False, default=1),
     CheckConstraint(
         "provider in ('jira', 'github', 'gitlab', 'gitea', 'teamcity', 'telegram')",
         name="external_links_provider_supported",

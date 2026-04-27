@@ -70,6 +70,9 @@ const syncStatusLabel = computed(() => {
 });
 
 const backupStatusLabel = computed(() => {
+  if (state.systemStatus?.last_successful_backup_at) {
+    return `last backup ${formatTime(state.systemStatus.last_successful_backup_at)}`;
+  }
   if (!state.backupStatus) {
     return "backup status unavailable";
   }
@@ -77,6 +80,30 @@ const backupStatusLabel = computed(() => {
     return `last backup ${formatTime(state.backupStatus.last_success_at)}`;
   }
   return state.backupStatus.status ?? "backup pending";
+});
+
+const systemHealthLabel = computed(() => {
+  const health = state.systemHealth;
+  if (!health) {
+    return "health unavailable";
+  }
+  return `backup ${health.backup}, sync ${health.sync}`;
+});
+
+const queueStatusLabel = computed(() => {
+  const status = state.systemStatus;
+  if (!status) {
+    return "queues unavailable";
+  }
+  return `queues s:${status.queue_depth_sync} b:${status.queue_depth_backup}, failures ${status.failed_jobs_count}`;
+});
+
+const metricsStatusLabel = computed(() => {
+  const metrics = state.systemMetrics;
+  if (!metrics) {
+    return "metrics unavailable";
+  }
+  return `${metrics.tasks_count} tasks, ${metrics.events_count} events`;
 });
 
 function formatTime(value: string): string {
@@ -157,6 +184,13 @@ function syncBadgeVariant(task: TaskMeshTaskView): "brand" | "neutral" | "succes
     return "success";
   }
   return "neutral";
+}
+
+function statusDotClass(status: "ok" | "degraded" | "failed" | undefined): Record<string, boolean> {
+  return {
+    "is-danger": status === "failed",
+    "is-warning": status === "degraded",
+  };
 }
 
 function taskAuraClass(task: TaskMeshTaskView): string {
@@ -276,6 +310,7 @@ function onTaskTitleInput(event: Event): void {
             <span>
               <span
                 class="task-mesh-ops-status__dot"
+                :class="statusDotClass(state.systemHealth?.backup)"
                 aria-hidden="true"
               />
               {{ backupStatusLabel }}
@@ -287,6 +322,29 @@ function onTaskTitleInput(event: Event): void {
                 aria-hidden="true"
               />
               {{ syncStatusLabel }}
+            </span>
+            <span>
+              <span
+                class="task-mesh-ops-status__dot"
+                :class="statusDotClass(state.systemHealth?.sync)"
+                aria-hidden="true"
+              />
+              {{ systemHealthLabel }}
+            </span>
+            <span>
+              <span
+                class="task-mesh-ops-status__dot"
+                :class="{ 'is-warning': (state.systemStatus?.failed_jobs_count ?? 0) > 0 }"
+                aria-hidden="true"
+              />
+              {{ queueStatusLabel }}
+            </span>
+            <span>
+              <span
+                class="task-mesh-ops-status__dot"
+                aria-hidden="true"
+              />
+              {{ metricsStatusLabel }}
             </span>
           </div>
         </section>

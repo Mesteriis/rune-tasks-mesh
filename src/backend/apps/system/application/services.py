@@ -7,8 +7,18 @@ from core.settings import Settings
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
-from apps.system.contracts.health import DependencyProbe, LivenessProbe, ReadinessProbe
+from apps.system.contracts.health import (
+    DeadLetterJobsRead,
+    DependencyProbe,
+    LivenessProbe,
+    ReadinessProbe,
+    SystemComponentStatus,
+    SystemHealthRead,
+    SystemMetricsRead,
+    SystemStatusRead,
+)
 from apps.system.domain.ports import SystemHealthPort
+from apps.tasks.domain import ExternalProvider
 
 SYSTEM_HEALTH_LOGGER = get_logger("apps.system.application.services")
 
@@ -31,6 +41,55 @@ class SystemStatusService:
         status: Literal["ok", "error"] = "ok" if all(check.status == "ok" for check in checks) else "error"
 
         return ReadinessProbe(status=status, service=self.settings.app.name, checks=tuple(checks))
+
+    async def get_system_status(self) -> SystemStatusRead:
+        backup_timestamps = await self.health_port.latest_backup_timestamps()
+        return SystemStatusRead(
+            last_backup_at=backup_timestamps["last_backup_at"],
+            last_sync_at=await self.health_port.latest_sync_at(),
+            last_successful_backup_at=backup_timestamps["last_successful_backup_at"],
+            last_failed_backup_at=backup_timestamps["last_failed_backup_at"],
+            failed_jobs_count=await self.health_port.failed_jobs_count(),
+            queue_depth_sync=await self._safe_queue_depth(self.settings.broker.taskiq_sync_queue_name),
+            queue_depth_backup=await self._safe_queue_depth(self.settings.broker.taskiq_backup_queue_name),
+        )
+
+    async def get_system_health(self) -> SystemHealthRead:
+        readiness = await self.get_readiness()
+        if readiness.status != "ok":
+            return SystemHealthRead(
+                status=readiness.status,
+                service=readiness.service,
+                checks=readiness.checks,
+                backup="failed",
+                sync="failed",
+                adapters={provider.value: "failed" for provider in ExternalProvider},
+            )
+        backup_status = await self.health_port.latest_backup_status()
+        sync_status = await self.health_port.latest_sync_status()
+        adapter_statuses = await self.health_port.adapter_statuses()
+        return SystemHealthRead(
+            status=readiness.status,
+            service=readiness.service,
+            checks=readiness.checks,
+            backup=_component_health(backup_status, empty_status="degraded"),
+            sync=_component_health(sync_status, empty_status="ok"),
+            adapters={
+                provider.value: _component_health(adapter_statuses.get(provider.value), empty_status="ok")
+                for provider in ExternalProvider
+            },
+        )
+
+    async def get_system_metrics(self) -> SystemMetricsRead:
+        return SystemMetricsRead(
+            sync_duration=await self.health_port.latest_sync_duration_ms(),
+            backup_duration=await self.health_port.latest_backup_duration_ms(),
+            tasks_count=await self.health_port.tasks_count(),
+            events_count=await self.health_port.events_count(),
+        )
+
+    async def list_dead_letter_jobs(self) -> DeadLetterJobsRead:
+        return DeadLetterJobsRead(jobs=await self.health_port.list_dead_letter_jobs())
 
     async def _probe_database(self) -> DependencyProbe:
         try:
@@ -81,3 +140,20 @@ class SystemStatusService:
             return DependencyProbe(name="redis", status="error", detail="redis unavailable")
 
         return DependencyProbe(name="redis", status="ok")
+
+    async def _safe_queue_depth(self, queue_name: str) -> int:
+        try:
+            return await self.health_port.queue_depth(queue_name)
+        except RedisError:
+            SYSTEM_HEALTH_LOGGER.warning("Queue depth probe failed", queue=queue_name, exc_info=True)
+            return 0
+
+
+def _component_health(status: str | None, *, empty_status: SystemComponentStatus) -> SystemComponentStatus:
+    if status is None:
+        return empty_status
+    if status == "completed":
+        return "ok"
+    if status == "failed":
+        return "failed"
+    return "degraded"

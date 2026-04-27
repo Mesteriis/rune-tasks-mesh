@@ -108,6 +108,7 @@ def app_factory() -> Iterator[Callable[..., FastAPI]]:
         settings = settings_module.get_settings()
 
         liveness_probe = importlib.import_module("apps.system.contracts").LivenessProbe
+        contracts_module = importlib.import_module("apps.system.contracts")
 
         class FakeSystemStatusService:
             async def get_liveness(self) -> Any:
@@ -118,6 +119,39 @@ def app_factory() -> Iterator[Callable[..., FastAPI]]:
                     status=health_status,
                     service_name=settings.app.name,
                 )
+
+            async def get_system_health(self) -> Any:
+                readiness = await self.get_readiness()
+                return contracts_module.SystemHealthRead(
+                    status=readiness.status,
+                    service=readiness.service,
+                    checks=readiness.checks,
+                    backup="degraded" if health_status == "ok" else "failed",
+                    sync="ok" if health_status == "ok" else "failed",
+                    adapters={},
+                )
+
+            async def get_system_status(self) -> Any:
+                return contracts_module.SystemStatusRead(
+                    last_backup_at=None,
+                    last_sync_at=None,
+                    last_successful_backup_at=None,
+                    last_failed_backup_at=None,
+                    failed_jobs_count=0,
+                    queue_depth_sync=0,
+                    queue_depth_backup=0,
+                )
+
+            async def get_system_metrics(self) -> Any:
+                return contracts_module.SystemMetricsRead(
+                    sync_duration=None,
+                    backup_duration=None,
+                    tasks_count=0,
+                    events_count=0,
+                )
+
+            async def list_dead_letter_jobs(self) -> Any:
+                return contracts_module.DeadLetterJobsRead(jobs=())
 
         app = cast(FastAPI, bootstrap_module.create_app())
         app.dependency_overrides[deps_module.get_system_status_service] = FakeSystemStatusService

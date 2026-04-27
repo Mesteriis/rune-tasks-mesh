@@ -275,6 +275,11 @@ body {
   box-shadow: 0 0 12px rgba(255, 211, 138, 0.44);
 }
 
+.task-mesh-ops-status__dot.is-danger {
+  background: var(--mesh-rose);
+  box-shadow: 0 0 12px rgba(255, 156, 166, 0.44);
+}
+
 .task-mesh-select,
 .task-mesh-input {
   width: 100%;

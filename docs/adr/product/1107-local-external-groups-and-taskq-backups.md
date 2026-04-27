@@ -72,6 +72,6 @@ signals. Operators can run, scale and retry them independently.
 
 ## Follow-up work
 
-- [ ] add restore tooling that validates a backup manifest before import
-- [ ] store TaskQ job execution history beyond backup run records
+- [x] add restore tooling that validates a backup manifest before import
+- [x] store TaskQ job execution history beyond backup run records
 - [ ] add incremental JSONL event exports once event volume warrants it

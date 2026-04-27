@@ -9,7 +9,13 @@ import {
   type BackupStatusRead,
   readBackupStatus,
   readSyncStatus,
+  readSystemHealth,
+  readSystemMetrics,
+  readSystemStatus,
   type SyncStatusRead,
+  type SystemHealthRead,
+  type SystemMetricsRead,
+  type SystemStatusRead,
 } from "@/entities/operations";
 import {
   createProject,
@@ -50,6 +56,9 @@ interface TaskBoardState {
   recentTaskIds: string[];
   backupStatus: BackupStatusRead | null;
   syncStatus: SyncStatusRead | null;
+  systemStatus: SystemStatusRead | null;
+  systemHealth: SystemHealthRead | null;
+  systemMetrics: SystemMetricsRead | null;
   activity: ActivityItem[];
 }
 
@@ -75,6 +84,9 @@ export function useTaskBoard() {
     recentTaskIds: [],
     backupStatus: null,
     syncStatus: null,
+    systemStatus: null,
+    systemHealth: null,
+    systemMetrics: null,
     activity: [],
   });
   const eventSource = ref<EventSource | null>(null);
@@ -184,12 +196,24 @@ export function useTaskBoard() {
 
   async function loadOperationsStatus(): Promise<void> {
     try {
-      const [backupStatus, syncStatus] = await Promise.all([readBackupStatus(), readSyncStatus()]);
+      const [backupStatus, syncStatus, systemStatus, systemHealth, systemMetrics] = await Promise.all([
+        readBackupStatus(),
+        readSyncStatus(),
+        readSystemStatus(),
+        readSystemHealth(),
+        readSystemMetrics(),
+      ]);
       state.backupStatus = backupStatus;
       state.syncStatus = syncStatus;
+      state.systemStatus = systemStatus;
+      state.systemHealth = systemHealth;
+      state.systemMetrics = systemMetrics;
     } catch {
       state.backupStatus = null;
       state.syncStatus = null;
+      state.systemStatus = null;
+      state.systemHealth = null;
+      state.systemMetrics = null;
     }
   }
 
@@ -299,7 +323,7 @@ export function useTaskBoard() {
         });
       });
     }
-    for (const eventName of ["backup_completed", "backup_failed"]) {
+    for (const eventName of ["backup_completed", "backup_failed", "restore_completed", "restore_failed"]) {
       source.addEventListener(eventName, (event) => {
         const payload = parseSsePayload(event);
         pushActivity(eventName.replaceAll("_", " "), payload.payload?.status ?? "backup event");

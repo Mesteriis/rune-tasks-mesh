@@ -71,6 +71,29 @@ function mockTaskMeshResponses() {
         sync_enabled_groups: 0,
         external_links: 0,
         conflicted_links: 0,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        last_backup_at: "2026-04-27T10:00:00Z",
+        last_sync_at: null,
+        last_successful_backup_at: "2026-04-27T10:00:00Z",
+        last_failed_backup_at: null,
+        failed_jobs_count: 0,
+        queue_depth_sync: 0,
+        queue_depth_backup: 0,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        status: "ok",
+        service: "Runa Task Mesh",
+        checks: [],
+        backup: "ok",
+        sync: "ok",
+        adapters: {},
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        sync_duration: null,
+        backup_duration: 25,
+        tasks_count: 1,
+        events_count: 0,
       })),
   );
 }

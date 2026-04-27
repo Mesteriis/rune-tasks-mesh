@@ -4,6 +4,7 @@ export type TaskMeshSyncState = "ok" | "conflict" | "error";
 export type TaskMeshTaskStatus = "todo" | "in_progress" | "blocked" | "done" | "archived";
 export type TaskMeshGroupType = "external" | "local";
 export type TaskMeshBackupRunStatus = "running" | "completed" | "failed";
+export type TaskMeshSystemComponentStatus = "ok" | "degraded" | "failed";
 
 export interface TaskMeshProjectView {
   id: string;
@@ -72,6 +73,31 @@ export interface TaskMeshSyncStatusView {
   conflicted_links: number;
 }
 
+export interface TaskMeshSystemStatusView {
+  last_backup_at: string | null;
+  last_sync_at: string | null;
+  last_successful_backup_at: string | null;
+  last_failed_backup_at: string | null;
+  failed_jobs_count: number;
+  queue_depth_sync: number;
+  queue_depth_backup: number;
+}
+
+export interface TaskMeshSystemHealthView {
+  status: "ok" | "error";
+  service: string;
+  backup: TaskMeshSystemComponentStatus;
+  sync: TaskMeshSystemComponentStatus;
+  adapters: Record<string, TaskMeshSystemComponentStatus>;
+}
+
+export interface TaskMeshSystemMetricsView {
+  sync_duration: number | null;
+  backup_duration: number | null;
+  tasks_count: number;
+  events_count: number;
+}
+
 export interface TaskMeshActivityView {
   id: string;
   label: string;
@@ -93,5 +119,8 @@ export interface TaskMeshStateView {
   recentTaskIds: readonly string[];
   backupStatus: TaskMeshBackupStatusView | null;
   syncStatus: TaskMeshSyncStatusView | null;
+  systemStatus: TaskMeshSystemStatusView | null;
+  systemHealth: TaskMeshSystemHealthView | null;
+  systemMetrics: TaskMeshSystemMetricsView | null;
   activity: readonly TaskMeshActivityView[];
 }

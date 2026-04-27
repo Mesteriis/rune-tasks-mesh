@@ -1,9 +1,13 @@
 import asyncio
 import json
+import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from time import perf_counter
+from typing import cast
+from uuid import UUID
 
 from core.db import BaseAsyncUnitOfWork
 
@@ -19,29 +23,47 @@ class BackupCommandService:
     storage_adapter: BackupStorageAdapter
 
     async def run_backup(self) -> BackupRunRead:
+        started_perf = perf_counter()
         snapshot = await self.repository.export_snapshot()
+        await self.uow.commit()
+        metadata = _snapshot_metadata(snapshot)
         files = _snapshot_files(snapshot)
         content_hash = _hash_files(files)
-        snapshot_date = datetime.now(UTC).date().isoformat()
+        snapshot_id = UUID(str(metadata["snapshot_id"]))
+        snapshot_created_at = datetime.fromisoformat(str(metadata["created_at"]))
+        snapshot_version = int(str(metadata["snapshot_version"]))
+        snapshot_date = snapshot_created_at.date().isoformat()
         backup_path = f"backup/{snapshot_date}"
-        run = await self.repository.create_run(content_hash=content_hash, backup_path=backup_path)
+        run = await self.repository.create_run(
+            content_hash=content_hash,
+            backup_path=backup_path,
+            snapshot_id=snapshot_id,
+            snapshot_created_at=snapshot_created_at,
+            snapshot_version=snapshot_version,
+        )
         await self.uow.commit()
 
         try:
-            commit_sha = await self.storage_adapter.publish_snapshot(
-                snapshot_hash=content_hash,
-                snapshot_date=snapshot_date,
-                files=files,
-            )
+            commit_sha = None
+            if await self.repository.latest_successful_hash() != content_hash:
+                commit_sha = await self.storage_adapter.publish_snapshot(
+                    snapshot_hash=content_hash,
+                    snapshot_id=str(snapshot_id),
+                    snapshot_date=snapshot_date,
+                    files=files,
+                )
             completed = await self.repository.complete_run(
                 run_id=run.id,
                 committed=commit_sha is not None,
                 commit_sha=commit_sha,
+                duration_ms=_duration_ms(started_perf),
             )
             await self.uow.commit()
             return _run_read(completed)
         except Exception as exc:
-            failed = await self.repository.fail_run(run_id=run.id, error=str(exc))
+            failed = await self.repository.fail_run(
+                run_id=run.id, error=str(exc), duration_ms=_duration_ms(started_perf)
+            )
             await self.uow.commit()
             raise BackupExecutionError(failed) from exc
 
@@ -102,6 +124,10 @@ def _run_read(run: BackupRun) -> BackupRunRead:
         backup_path=run.backup_path,
         committed=run.committed,
         commit_sha=run.commit_sha,
+        snapshot_id=run.snapshot_id,
+        snapshot_created_at=run.snapshot_created_at,
+        snapshot_version=run.snapshot_version,
+        duration_ms=run.duration_ms,
         started_at=run.started_at,
         completed_at=run.completed_at,
         error=run.error,
@@ -109,6 +135,13 @@ def _run_read(run: BackupRun) -> BackupRunRead:
 
 
 def _snapshot_files(snapshot: dict[str, object]) -> dict[str, str]:
+    metadata = _snapshot_metadata(snapshot)
+    file_metadata = {
+        "snapshot_id": metadata["snapshot_id"],
+        "created_at": metadata["created_at"],
+        "version": int(str(metadata["version"])),
+        "snapshot_version": int(str(metadata["snapshot_version"])),
+    }
     base = {
         "groups": snapshot["groups"],
         "projects": snapshot["projects"],
@@ -117,13 +150,10 @@ def _snapshot_files(snapshot: dict[str, object]) -> dict[str, str]:
         "relations": snapshot["relations"],
         "events": snapshot["events"],
     }
-    files = {
-        f"{name}.json": _stable_json({"version": BACKUP_SCHEMA_VERSION, name: payload})
-        for name, payload in base.items()
-    }
+    files = {f"{name}.json": _stable_json({**file_metadata, name: payload}) for name, payload in base.items()}
     files["manifest.json"] = _stable_json(
         {
-            "version": BACKUP_SCHEMA_VERSION,
+            **file_metadata,
             "files": sorted(files),
         }
     )
@@ -133,13 +163,19 @@ def _snapshot_files(snapshot: dict[str, object]) -> dict[str, str]:
 def _hash_files(files: dict[str, str]) -> str:
     digest = sha256()
     for name in sorted(files):
-        if name == "manifest.json":
-            continue
         digest.update(name.encode("utf-8"))
         digest.update(b"\0")
         digest.update(files[name].encode("utf-8"))
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def _snapshot_metadata(snapshot: dict[str, object]) -> dict[str, object]:
+    return dict(cast(dict[str, object], snapshot["metadata"]))
+
+
+def _duration_ms(started_perf: float) -> int:
+    return max(0, int((perf_counter() - started_perf) * 1000))
 
 
 def _stable_json(payload: object) -> str:
@@ -153,9 +189,15 @@ class LocalBackupWriter:
 
 def _write_files_sync(root: Path, snapshot_date: str, files: dict[str, str]) -> Path:
     destination = root / "backup" / snapshot_date
-    destination.mkdir(parents=True, exist_ok=True)
+    temporary_destination = root / "backup" / f".{snapshot_date}.tmp"
+    if temporary_destination.exists():
+        shutil.rmtree(temporary_destination)
+    temporary_destination.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
-        (destination / name).write_text(content, encoding="utf-8")
+        (temporary_destination / name).write_text(content, encoding="utf-8")
+    if destination.exists():
+        shutil.rmtree(destination)
+    temporary_destination.replace(destination)
     return destination
 
 

@@ -15,6 +15,10 @@ class BackupRunRead(BaseModel):
     backup_path: str
     committed: bool
     commit_sha: str | None
+    snapshot_id: UUID | None
+    snapshot_created_at: datetime | None
+    snapshot_version: int | None
+    duration_ms: int | None
     started_at: datetime
     completed_at: datetime | None
     error: str | None
@@ -32,6 +36,18 @@ class BackupJobEnqueueRead(BaseModel):
     enqueued: bool
     queue: str
     job: str
+    job_id: UUID
 
 
-__all__ = ["BackupJobEnqueueRead", "BackupRunRead", "BackupStatusRead"]
+class RestoreResultRead(BaseModel):
+    snapshot_id: UUID
+    snapshot_version: int
+    restored_groups: int
+    restored_projects: int
+    restored_columns: int
+    restored_tasks: int
+    restored_relations: int
+    restored_events: int
+
+
+__all__ = ["BackupJobEnqueueRead", "BackupRunRead", "BackupStatusRead", "RestoreResultRead"]

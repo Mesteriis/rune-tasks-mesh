@@ -1,5 +1,5 @@
-import { type ApiResponse, httpClient, readHealth, type ReadinessProbe } from "@/shared/api";
+import { type ApiResponse, httpClient, readHealth, type SystemHealthRead } from "@/shared/api";
 
-export function getSystemHealth(): Promise<ApiResponse<ReadinessProbe>> {
+export function getSystemHealth(): Promise<ApiResponse<SystemHealthRead>> {
   return readHealth(httpClient);
 }

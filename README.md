@@ -27,8 +27,15 @@ FastAPI-served app container.
 - TaskQ/Taskiq-backed `sync_queue` and `backup_queue` workers with retry labels
 - Versioned JSON backup snapshots for groups, projects, columns, tasks,
   relations and events
+- Snapshot-consistent backups with shared `snapshot_id`, logical timestamp and
+  `snapshot_version` metadata across every exported file
 - Git backup adapter with content hashing, idempotent commits and optional push
   through SSH or token-backed HTTPS
+- Restore mode and restore API that load the latest git snapshot, validate
+  entity integrity, restore PostgreSQL and emit restore events
+- System observability API for status, health, metrics and dead-letter jobs
+- TaskQ/Taskiq job ledger with attempts, last error, exponential retry metadata
+  and dead-letter state after retry exhaustion
 - MCP-style tool descriptors and call adapter for `create_task`,
   `update_task`, `move_task` and `sync_task`
 - Minimal Telegram command service for `/task create`, `/task list` and
@@ -97,6 +104,9 @@ Layering rules:
    - SSE stream: `http://localhost:8000/api/v1/events/stream`
    - Backup status: `http://localhost:8000/api/v1/backup/status`
    - Sync status: `http://localhost:8000/api/v1/sync/status`
+   - System status: `http://localhost:8000/api/v1/system/status`
+   - System metrics: `http://localhost:8000/api/v1/system/metrics`
+   - DLQ inspection: `http://localhost:8000/api/v1/system/jobs/dead-letter`
 
 Backup configuration:
 
@@ -111,6 +121,16 @@ BACKUP__BRANCH=main
 When `BACKUP__ENABLED=false`, backup jobs still export a local snapshot into
 the worktree path but do not commit or push. Identical snapshots are detected by
 content hash and do not create duplicate git commits.
+
+Restore mode:
+
+```env
+SYSTEM__MODE=restore
+```
+
+When restore mode is enabled, startup clones or opens the configured backup
+repository, loads the newest snapshot, validates group/project/column/task/link
+integrity, restores the database and records a `restore_completed` event.
 
 Manual development still uses the template tooling:
 
@@ -158,6 +178,8 @@ docker build -f docker/Dockerfile --target backend .
 - Design slice: Belovodye task-flow workspace over the FastAPI-served UI
 - Resilience slice: local/external group policy, TaskQ sync/backup workers and
   git-backed recovery snapshots
+- Observability/restore slice: snapshot isolation metadata, restore validation,
+  system status/health/metrics APIs and TaskQ dead-letter tracking
 
 See the product ADRs under `docs/adr/product/` for the current architecture
 decisions.

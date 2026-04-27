@@ -18,6 +18,10 @@ class BackupRun:
     backup_path: str
     committed: bool
     commit_sha: str | None
+    snapshot_id: UUID | None
+    snapshot_created_at: datetime | None
+    snapshot_version: int | None
+    duration_ms: int | None
     started_at: datetime
     completed_at: datetime | None
     error: str | None

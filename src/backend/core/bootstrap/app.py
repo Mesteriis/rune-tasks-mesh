@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api import api_router
 from core.bootstrap.frontend import mount_frontend
+from core.bootstrap.restore import restore_latest_backup_on_startup
 from core.bootstrap.system import close_system_redis_clients
 from core.db import dispose_async_engine
 from core.errors import PlatformError
@@ -43,6 +44,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(RequestValidationError, handle_request_validation_error)
     app.add_exception_handler(Exception, handle_unexpected_error)
     app.include_router(api_router, prefix=runtime_settings.api.prefix)
+    if runtime_settings.system.mode == "restore":
+
+        async def _restore_on_startup() -> None:
+            await restore_latest_backup_on_startup(runtime_settings)
+
+        app.add_event_handler("startup", _restore_on_startup)
     app.add_event_handler("shutdown", dispose_async_engine)
     app.add_event_handler("shutdown", close_system_redis_clients)
 

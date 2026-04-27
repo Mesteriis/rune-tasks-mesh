@@ -1,5 +1,5 @@
-import type { ReadinessProbe } from "@/shared/api";
+import type { SystemHealthRead } from "@/shared/api";
 
-export type { DependencyProbe, ReadinessProbe } from "@/shared/api";
+export type { DependencyProbe, ReadinessProbe, SystemHealthRead } from "@/shared/api";
 
-export type SystemHealthStatus = ReadinessProbe["status"];
+export type SystemHealthStatus = SystemHealthRead["status"];

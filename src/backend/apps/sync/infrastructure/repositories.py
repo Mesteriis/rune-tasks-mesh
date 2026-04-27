@@ -1,16 +1,17 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from core.db import AsyncRepository
-from sqlalchemy import func, select, update
+from core.db import AsyncRepository, next_entity_version
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.integrations.domain import ExternalTask
 from apps.projects.domain import ProjectGroupType
 from apps.projects.infrastructure.tables import project_groups_table, projects_table
+from apps.sync.infrastructure.tables import sync_runs_table
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
 from apps.tasks.infrastructure.tables import external_links_table, tasks_table
 
@@ -158,11 +159,40 @@ class SyncRepository(AsyncRepository):
             "conflicted_links": conflicted_links or 0,
         }
 
+    async def record_sync_run(
+        self,
+        *,
+        provider: ExternalProvider,
+        group_id: UUID | None,
+        status: str,
+        processed: int,
+        conflicts: int,
+        duration_ms: int,
+        started_at: datetime,
+        completed_at: datetime | None,
+        error: str | None,
+    ) -> None:
+        await self.session.execute(
+            insert(sync_runs_table).values(
+                id=uuid4(),
+                provider=provider.value,
+                group_id=group_id,
+                status=status,
+                processed=processed,
+                conflicts=conflicts,
+                duration_ms=duration_ms,
+                started_at=started_at,
+                completed_at=completed_at,
+                error=error,
+            )
+        )
+
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         values: dict[str, object] = {
             "title": external_task.title,
             "description": external_task.description,
             "updated_at": external_task.updated_at,
+            "entity_version": await next_entity_version(self.session),
         }
         if external_task.status is not None:
             values["status"] = external_task.status.value
@@ -200,6 +230,7 @@ class SyncRepository(AsyncRepository):
                 last_sync_at=_utcnow(),
                 sync_state=sync_state.value,
                 external_snapshot=dict(external_task.snapshot),
+                entity_version=await next_entity_version(self.session),
             )
             .returning(
                 external_links_table.c.id,

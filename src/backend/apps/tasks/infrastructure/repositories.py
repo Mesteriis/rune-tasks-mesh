@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
 
-from core.db import AsyncRepository
+from core.db import AsyncRepository, next_entity_version
 from core.errors import ResourceNotFoundError
 from sqlalchemy import insert, select, update
 from sqlalchemy.engine import RowMapping
@@ -36,6 +36,7 @@ class TaskRepository(AsyncRepository):
         super().__init__(session, repository_name="TaskRepository")
 
     async def create_column(self, command: TaskColumnCreate) -> TaskColumn:
+        entity_version = await next_entity_version(self.session)
         result = await self.session.execute(
             insert(task_columns_table)
             .values(
@@ -43,6 +44,7 @@ class TaskRepository(AsyncRepository):
                 project_id=command.project_id,
                 name=command.name,
                 column_order=command.order,
+                entity_version=entity_version,
             )
             .returning(
                 task_columns_table.c.id,
@@ -57,6 +59,7 @@ class TaskRepository(AsyncRepository):
     async def create_task(self, command: TaskCreate) -> Task:
         column_id = command.column_id or await self._first_column_id(command.project_id)
         now = _utcnow()
+        entity_version = await next_entity_version(self.session)
         result = await self.session.execute(
             insert(tasks_table)
             .values(
@@ -69,6 +72,7 @@ class TaskRepository(AsyncRepository):
                 created_at=now,
                 updated_at=now,
                 sync_policy=command.sync_policy.value,
+                entity_version=entity_version,
             )
             .returning(
                 tasks_table.c.id,
@@ -85,7 +89,10 @@ class TaskRepository(AsyncRepository):
         return _task_from_row(result.mappings().one())
 
     async def update_task(self, task_id: UUID, command: TaskUpdate) -> Task:
-        values: dict[str, object] = {"updated_at": _utcnow()}
+        values: dict[str, object] = {
+            "updated_at": _utcnow(),
+            "entity_version": await next_entity_version(self.session),
+        }
         if command.title is not None:
             values["title"] = command.title
         if command.description is not None:

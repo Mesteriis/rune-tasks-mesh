@@ -9,8 +9,15 @@ from core.db.session import (
     ping_database,
 )
 from core.db.uow import AsyncUnitOfWork, BaseAsyncUnitOfWork, SessionUnitOfWork, async_session_scope, get_uow
+from core.db.versioning import (
+    SYSTEM_VERSION_ROW_ID,
+    next_entity_version,
+    read_current_entity_version,
+    system_versions_table,
+)
 
 __all__ = [
+    "SYSTEM_VERSION_ROW_ID",
     "AsyncQueryService",
     "AsyncRepository",
     "AsyncSessionLocal",
@@ -25,5 +32,8 @@ __all__ = [
     "get_async_session_factory",
     "get_db_session",
     "get_uow",
+    "next_entity_version",
     "ping_database",
+    "read_current_entity_version",
+    "system_versions_table",
 ]

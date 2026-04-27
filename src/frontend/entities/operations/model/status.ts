@@ -27,3 +27,30 @@ export interface SyncStatusRead {
   external_links: number;
   conflicted_links: number;
 }
+
+export type SystemComponentStatus = "ok" | "degraded" | "failed";
+
+export interface SystemStatusRead {
+  last_backup_at: string | null;
+  last_sync_at: string | null;
+  last_successful_backup_at: string | null;
+  last_failed_backup_at: string | null;
+  failed_jobs_count: number;
+  queue_depth_sync: number;
+  queue_depth_backup: number;
+}
+
+export interface SystemHealthRead {
+  status: "ok" | "error";
+  service: string;
+  backup: SystemComponentStatus;
+  sync: SystemComponentStatus;
+  adapters: Record<string, SystemComponentStatus>;
+}
+
+export interface SystemMetricsRead {
+  sync_duration: number | null;
+  backup_duration: number | null;
+  tasks_count: number;
+  events_count: number;
+}

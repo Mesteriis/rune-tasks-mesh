@@ -21,6 +21,8 @@ from core.settings import get_settings  # noqa: E402
 
 from apps.backup.infrastructure import tables as backup_tables  # noqa: E402, F401
 from apps.projects.infrastructure import tables as project_tables  # noqa: E402, F401
+from apps.sync.infrastructure import tables as sync_tables  # noqa: E402, F401
+from apps.system.infrastructure import tables as system_tables  # noqa: E402, F401
 from apps.tasks.infrastructure import tables as task_tables  # noqa: E402, F401
 
 

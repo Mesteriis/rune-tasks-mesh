@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
 
-from core.db import AsyncRepository
+from core.db import AsyncRepository, next_entity_version
 from core.errors import ResourceNotFoundError
 from sqlalchemy import insert, select, update
 from sqlalchemy.engine import RowMapping
@@ -122,6 +122,7 @@ class IntegrationRepository(AsyncRepository):
     ) -> ExternalLink:
         existing = await self.get_link_by_external(ref.provider, ref.external_id)
         timestamp = last_sync_at or _utcnow()
+        entity_version = await next_entity_version(self.session)
         values = {
             "task_id": task_id,
             "provider": ref.provider.value,
@@ -130,6 +131,7 @@ class IntegrationRepository(AsyncRepository):
             "last_sync_at": timestamp,
             "sync_state": sync_state.value,
             "external_snapshot": dict(ref.snapshot),
+            "entity_version": entity_version,
         }
         columns = (
             external_links_table.c.id,
@@ -172,6 +174,7 @@ class IntegrationRepository(AsyncRepository):
                 last_sync_at=_utcnow(),
                 sync_state=sync_state.value,
                 external_snapshot=dict(external_task.snapshot),
+                entity_version=await next_entity_version(self.session),
             )
             .returning(
                 external_links_table.c.id,

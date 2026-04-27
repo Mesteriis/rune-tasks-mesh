@@ -1,3 +1,4 @@
+from apps.backup.application.restore import BackupRestoreService, SnapshotValidationError
 from apps.backup.application.services import (
     BackupCommandService,
     BackupExecutionError,
@@ -11,5 +12,7 @@ __all__ = [
     "BackupExecutionError",
     "BackupOrchestrator",
     "BackupQueryService",
+    "BackupRestoreService",
     "LocalBackupWriter",
+    "SnapshotValidationError",
 ]

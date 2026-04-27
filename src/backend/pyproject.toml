@@ -96,6 +96,8 @@ layers = ["api", "runtime", "apps", "core"]
 ignore_imports = [
     "core.bootstrap.* -> api",
     "core.bootstrap.app -> apps.system.contracts",
+    "core.bootstrap.restore -> apps.backup.application",
+    "core.bootstrap.restore -> apps.backup.infrastructure",
     "core.bootstrap.system -> apps.system.application.services",
     "core.bootstrap.system -> apps.system.infrastructure.repositories",
     "apps.tasks.infrastructure.query_services -> apps.projects.infrastructure.tables",

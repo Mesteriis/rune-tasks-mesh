@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Fullstack Template API
+  title: Runa Task Mesh
   version: 0.1.0
 paths:
   /api/v1/system/livez:
@@ -41,13 +41,46 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReadinessProbe"
+                $ref: "#/components/schemas/SystemHealthRead"
         "503":
           description: One or more dependency checks failed
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReadinessProbe"
+                $ref: "#/components/schemas/SystemHealthRead"
+  /api/v1/system/status:
+    get:
+      operationId: readSystemStatus
+      summary: Read system status
+      responses:
+        "200":
+          description: Current backup, sync, and queue status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemStatusRead"
+  /api/v1/system/metrics:
+    get:
+      operationId: readSystemMetrics
+      summary: Read system metrics
+      responses:
+        "200":
+          description: Current system counters and durations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemMetricsRead"
+  /api/v1/system/jobs/dead-letter:
+    get:
+      operationId: readDeadLetterJobs
+      summary: Read dead letter queue jobs
+      responses:
+        "200":
+          description: Jobs that exhausted retry attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetterJobsRead"
 components:
   schemas:
     LivenessProbe:
@@ -99,3 +132,148 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DependencyProbe"
+    SystemHealthRead:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - service
+        - checks
+        - backup
+        - sync
+        - adapters
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - error
+        service:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/DependencyProbe"
+        backup:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - failed
+        sync:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - failed
+        adapters:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+              - ok
+              - degraded
+              - failed
+    SystemStatusRead:
+      type: object
+      additionalProperties: false
+      required:
+        - last_backup_at
+        - last_sync_at
+        - last_successful_backup_at
+        - last_failed_backup_at
+        - failed_jobs_count
+        - queue_depth_sync
+        - queue_depth_backup
+      properties:
+        last_backup_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        last_sync_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        last_successful_backup_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        last_failed_backup_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        failed_jobs_count:
+          type: integer
+        queue_depth_sync:
+          type: integer
+        queue_depth_backup:
+          type: integer
+    SystemMetricsRead:
+      type: object
+      additionalProperties: false
+      required:
+        - sync_duration
+        - backup_duration
+        - tasks_count
+        - events_count
+      properties:
+        sync_duration:
+          type:
+            - integer
+            - "null"
+        backup_duration:
+          type:
+            - integer
+            - "null"
+        tasks_count:
+          type: integer
+        events_count:
+          type: integer
+    DeadLetterJobRead:
+      type: object
+      additionalProperties: false
+      required:
+        - job_id
+        - queue_name
+        - job_type
+        - attempts
+        - max_attempts
+        - last_error
+        - payload
+        - updated_at
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        queue_name:
+          type: string
+        job_type:
+          type: string
+        attempts:
+          type: integer
+        max_attempts:
+          type: integer
+        last_error:
+          type:
+            - string
+            - "null"
+        payload:
+          type: object
+          additionalProperties: true
+        updated_at:
+          type: string
+          format: date-time
+    DeadLetterJobsRead:
+      type: object
+      additionalProperties: false
+      required:
+        - jobs
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeadLetterJobRead"

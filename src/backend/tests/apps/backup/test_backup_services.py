@@ -24,7 +24,15 @@ class _FakeBackupRepository:
     async def export_snapshot(self) -> dict[str, object]:
         return self.snapshot
 
-    async def create_run(self, *, content_hash: str, backup_path: str) -> BackupRun:
+    async def create_run(
+        self,
+        *,
+        content_hash: str,
+        backup_path: str,
+        snapshot_id: UUID,
+        snapshot_created_at: datetime,
+        snapshot_version: int,
+    ) -> BackupRun:
         run = BackupRun(
             id=uuid4(),
             status=BackupRunStatus.RUNNING,
@@ -32,6 +40,10 @@ class _FakeBackupRepository:
             backup_path=backup_path,
             committed=False,
             commit_sha=None,
+            snapshot_id=snapshot_id,
+            snapshot_created_at=snapshot_created_at,
+            snapshot_version=snapshot_version,
+            duration_ms=None,
             started_at=datetime.now(UTC),
             completed_at=None,
             error=None,
@@ -39,22 +51,31 @@ class _FakeBackupRepository:
         self.runs.append(run)
         return run
 
-    async def complete_run(self, *, run_id: UUID, committed: bool, commit_sha: str | None) -> BackupRun:
+    async def complete_run(
+        self,
+        *,
+        run_id: UUID,
+        committed: bool,
+        commit_sha: str | None,
+        duration_ms: int,
+    ) -> BackupRun:
         return self._replace_run(
             run_id,
             status=BackupRunStatus.COMPLETED,
             committed=committed,
             commit_sha=commit_sha,
+            duration_ms=duration_ms,
             completed_at=datetime.now(UTC),
             error=None,
         )
 
-    async def fail_run(self, *, run_id: UUID, error: str) -> BackupRun:
+    async def fail_run(self, *, run_id: UUID, error: str, duration_ms: int) -> BackupRun:
         return self._replace_run(
             run_id,
             status=BackupRunStatus.FAILED,
             committed=False,
             commit_sha=None,
+            duration_ms=duration_ms,
             completed_at=datetime.now(UTC),
             error=error,
         )
@@ -86,6 +107,7 @@ class _FakeBackupRepository:
         status: BackupRunStatus,
         committed: bool,
         commit_sha: str | None,
+        duration_ms: int,
         completed_at: datetime,
         error: str | None,
     ) -> BackupRun:
@@ -98,6 +120,10 @@ class _FakeBackupRepository:
                     backup_path=run.backup_path,
                     committed=committed,
                     commit_sha=commit_sha,
+                    snapshot_id=run.snapshot_id,
+                    snapshot_created_at=run.snapshot_created_at,
+                    snapshot_version=run.snapshot_version,
+                    duration_ms=duration_ms,
                     started_at=run.started_at,
                     completed_at=completed_at,
                     error=error,
@@ -114,7 +140,14 @@ class _FakeStorageAdapter:
         self.calls: list[tuple[str, str, dict[str, str]]] = []
         self.published_hashes: set[str] = set()
 
-    async def publish_snapshot(self, *, snapshot_hash: str, snapshot_date: str, files: dict[str, str]) -> str | None:
+    async def publish_snapshot(
+        self,
+        *,
+        snapshot_hash: str,
+        snapshot_id: str,
+        snapshot_date: str,
+        files: dict[str, str],
+    ) -> str | None:
         self.calls.append((snapshot_hash, snapshot_date, files))
         if self.fail:
             msg = "push rejected"
@@ -140,6 +173,12 @@ class _CapturePublisher:
 def _snapshot() -> dict[str, object]:
     return {
         "version": 1,
+        "metadata": {
+            "snapshot_id": str(uuid4()),
+            "created_at": "2026-04-27T10:00:00+00:00",
+            "version": 1,
+            "snapshot_version": 7,
+        },
         "groups": [{"id": "group-1", "name": "Local Mesh", "group_type": "local", "sync_enabled": False}],
         "projects": [{"id": "project-1", "group_id": "group-1", "name": "Runtime"}],
         "columns": [{"id": "column-1", "project_id": "project-1", "name": "Signal", "column_order": 10}],
@@ -172,7 +211,7 @@ def test_backup_orchestrator_does_not_publish_duplicate_git_commits_for_identica
     assert first.committed is True
     assert second.status == BackupRunStatus.COMPLETED
     assert second.committed is False
-    assert len(storage.calls) == 2
+    assert len(storage.calls) == 1
     assert [event.event_type for event in repository.events] == ["backup_completed", "backup_completed"]
     assert len(publisher.completed) == 2
 

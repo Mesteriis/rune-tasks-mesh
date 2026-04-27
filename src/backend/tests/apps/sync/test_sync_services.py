@@ -18,9 +18,13 @@ from tests.helpers import run_async
 class _FakeUow:
     def __init__(self) -> None:
         self.commit_calls = 0
+        self.rollback_calls = 0
 
     async def commit(self) -> None:
         self.commit_calls += 1
+
+    async def rollback(self) -> None:
+        self.rollback_calls += 1
 
 
 class _FakeRepository:
@@ -40,6 +44,7 @@ class _FakeRepository:
         )
         self.applied: list[ExternalTask] = []
         self.link_states: list[SyncState] = []
+        self.sync_runs: list[dict[str, object]] = []
 
     async def get_link_by_external(self, provider: ExternalProvider, external_id: str) -> ExternalLink | None:
         if self.link is None:
@@ -79,6 +84,33 @@ class _FakeRepository:
             "external_links": 1 if self.link is not None else 0,
             "conflicted_links": 1 if self.link is not None and self.link.sync_state == SyncState.CONFLICT else 0,
         }
+
+    async def record_sync_run(
+        self,
+        *,
+        provider: ExternalProvider,
+        group_id: UUID | None,
+        status: str,
+        processed: int,
+        conflicts: int,
+        duration_ms: int,
+        started_at: datetime,
+        completed_at: datetime | None,
+        error: str | None,
+    ) -> None:
+        self.sync_runs.append(
+            {
+                "provider": provider,
+                "group_id": group_id,
+                "status": status,
+                "processed": processed,
+                "conflicts": conflicts,
+                "duration_ms": duration_ms,
+                "started_at": started_at,
+                "completed_at": completed_at,
+                "error": error,
+            }
+        )
 
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         self.applied.append(external_task)

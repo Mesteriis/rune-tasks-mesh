@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from apps.system.contracts.health import LivenessProbe, ReadinessProbe
+from apps.system.contracts.health import LivenessProbe, ReadinessProbe, SystemHealthRead
 from apps.system.contracts.meta import ServiceMetadata
 from faker import Faker
 from fastapi import FastAPI
@@ -65,17 +65,17 @@ def test_health_endpoint_returns_dependency_statuses(
     reverse: Callable[[str], str],
 ) -> None:
     response = client.get(reverse("read_health"))
-    payload = ReadinessProbe.model_validate(response.json())
+    payload = SystemHealthRead.model_validate(response.json())
 
     assert response.status_code == 200
-    assert payload == ReadinessProbeFactory.build(
-        status="ok",
-        service="Runa Task Mesh",
-        checks=(
-            DependencyProbeFactory.build(name="postgres", status="ok", detail=None),
-            DependencyProbeFactory.build(name="redis", status="ok", detail=None),
-        ),
+    assert payload.status == "ok"
+    assert payload.service == "Runa Task Mesh"
+    assert payload.checks == (
+        DependencyProbeFactory.build(name="postgres", status="ok", detail=None),
+        DependencyProbeFactory.build(name="redis", status="ok", detail=None),
     )
+    assert payload.backup == "degraded"
+    assert payload.sync == "ok"
 
 
 def test_readiness_returns_503_when_redis_is_unreachable(
@@ -118,15 +118,15 @@ def test_health_returns_503_when_postgres_is_unreachable(
     with TestClient(app) as client:
         response = client.get(app.url_path_for("read_health"), headers={"X-Correlation-ID": correlation_id})
 
-    payload = ReadinessProbe.model_validate(response.json())
+    payload = SystemHealthRead.model_validate(response.json())
 
     assert response.status_code == 503
     assert response.headers["x-correlation-id"] == correlation_id
-    assert payload == ReadinessProbeFactory.build(
-        status="error",
-        service="Runa Task Mesh",
-        checks=(
-            DependencyProbeFactory.build(name="postgres", status="error", detail="database unavailable"),
-            DependencyProbeFactory.build(name="redis", status="ok", detail=None),
-        ),
+    assert payload.status == "error"
+    assert payload.service == "Runa Task Mesh"
+    assert payload.checks == (
+        DependencyProbeFactory.build(name="postgres", status="error", detail="database unavailable"),
+        DependencyProbeFactory.build(name="redis", status="ok", detail=None),
     )
+    assert payload.backup == "failed"
+    assert payload.sync == "failed"

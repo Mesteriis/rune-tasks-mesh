@@ -157,6 +157,9 @@ Useful backend URLs:
 - root metadata: `http://localhost:8000/`
 - docs: `http://localhost:8000/docs`
 - health: `http://localhost:8000/api/v1/system/health`
+- system status: `http://localhost:8000/api/v1/system/status`
+- system metrics: `http://localhost:8000/api/v1/system/metrics`
+- dead-letter jobs: `http://localhost:8000/api/v1/system/jobs/dead-letter`
 
 ## Run The Frontend
 

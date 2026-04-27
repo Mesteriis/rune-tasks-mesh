@@ -221,10 +221,10 @@ def validate_frontend_against_spec(spec_openapi: dict[str, Any], errors: list[st
         errors.append("entities/system/api/get-system-health.ts must not keep a handwritten health path binding")
 
     entity_model_text = FRONTEND_ENTITY_MODEL_PATH.read_text(encoding="utf-8")
-    if 'export type { DependencyProbe, ReadinessProbe } from "@/shared/api";' not in entity_model_text:
+    if 'export type { DependencyProbe, ReadinessProbe, SystemHealthRead } from "@/shared/api";' not in entity_model_text:
         errors.append("entities/system/model/system-health.ts must re-export generated contract types from shared/api")
-    if 'export type SystemHealthStatus = ReadinessProbe["status"];' not in entity_model_text:
-        errors.append("entities/system/model/system-health.ts must derive SystemHealthStatus from the generated ReadinessProbe type")
+    if 'export type SystemHealthStatus = SystemHealthRead["status"];' not in entity_model_text:
+        errors.append("entities/system/model/system-health.ts must derive SystemHealthStatus from the generated SystemHealthRead type")
 
     if f'readHealth: "{health_path}"' not in generated_actual:
         errors.append(

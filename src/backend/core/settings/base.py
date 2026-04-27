@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -60,6 +61,9 @@ class BrokerSettings(BaseSettings):
     taskiq_sync_queue_name: str = "runa-task-mesh:sync"
     taskiq_backup_queue_name: str = "runa-task-mesh:backup"
     taskiq_consumer_group_name: str = "runa-task-mesh:backend"
+    taskiq_max_retries: int = Field(default=3, ge=1)
+    taskiq_retry_base_delay_seconds: float = Field(default=0.25, ge=0)
+    taskiq_retry_max_delay_seconds: float = Field(default=5.0, ge=0)
 
 
 class BackupSettings(BaseSettings):
@@ -83,6 +87,7 @@ class SystemSettings(BaseSettings):
     model_config = _section_settings_config("SYSTEM__")
 
     health_timeout_seconds: float = 5.0
+    mode: Literal["normal", "restore"] = "normal"
 
     @field_validator("health_timeout_seconds")
     @classmethod

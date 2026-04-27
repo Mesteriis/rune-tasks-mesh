@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from core.db import AsyncRepository
+from core.db import AsyncRepository, next_entity_version
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,9 +14,16 @@ class ProjectRepository(AsyncRepository):
         super().__init__(session, repository_name="ProjectRepository")
 
     async def create_group(self, command: ProjectGroupCreate) -> ProjectGroup:
+        entity_version = await next_entity_version(self.session)
         result = await self.session.execute(
             insert(project_groups_table)
-            .values(id=uuid4(), name=command.name, group_type=command.type.value, sync_enabled=command.sync_enabled)
+            .values(
+                id=uuid4(),
+                name=command.name,
+                group_type=command.type.value,
+                sync_enabled=command.sync_enabled,
+                entity_version=entity_version,
+            )
             .returning(
                 project_groups_table.c.id,
                 project_groups_table.c.name,
@@ -33,9 +40,10 @@ class ProjectRepository(AsyncRepository):
         )
 
     async def create_project(self, command: ProjectCreate) -> Project:
+        entity_version = await next_entity_version(self.session)
         result = await self.session.execute(
             insert(projects_table)
-            .values(id=uuid4(), group_id=command.group_id, name=command.name)
+            .values(id=uuid4(), group_id=command.group_id, name=command.name, entity_version=entity_version)
             .returning(projects_table.c.id, projects_table.c.group_id, projects_table.c.name)
         )
         row = result.one()
