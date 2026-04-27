@@ -13,7 +13,7 @@ from apps.sync.contracts import NormalizedExternalTaskIn, SyncRunRead
 from apps.sync.domain import SyncConflictStrategy, SyncMergeAction, SyncMergePolicy
 from apps.sync.infrastructure.repositories import SyncGroupPolicy
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
-from tests.helpers import run_async
+from tests.helpers import build_settings, run_async
 
 
 class _FakeUow:
@@ -48,6 +48,7 @@ class _FakeRepository:
         self.link_states: list[SyncState] = []
         self.sync_runs: list[dict[str, object]] = []
         self.events: list[dict[str, object]] = []
+        self.isolated_groups: list[tuple[UUID, str]] = []
 
     async def get_link_by_external(self, provider: ExternalProvider, external_id: str) -> ExternalLink | None:
         if self.link is None:
@@ -117,6 +118,15 @@ class _FakeRepository:
 
     async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
         self.events.append({"event_type": event_type, "payload": payload})
+
+    async def isolate_group(self, *, group_id: UUID, reason: str) -> None:
+        self.isolated_groups.append((group_id, reason))
+        self.group_policy = SyncGroupPolicy(
+            group_id=self.group_policy.group_id,
+            provider=self.group_policy.provider,
+            type=self.group_policy.type,
+            sync_enabled=False,
+        )
 
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         self.applied.append(external_task)
@@ -404,6 +414,68 @@ def test_sync_command_service_records_failed_run_when_sync_process_is_interrupte
     assert uow.rollback_calls == 1
     assert repository.sync_runs[0]["status"] == "failed"
     assert repository.sync_runs[0]["error"] == "sync worker interrupted"
+
+
+def test_sync_command_service_isolates_group_when_group_sync_fails() -> None:
+    now = datetime.now(UTC)
+    group_id = uuid4()
+    repository = _FakeRepository(
+        task=None,
+        link=None,
+        group_policy=SyncGroupPolicy(
+            group_id=group_id,
+            provider=ExternalProvider.GITHUB.value,
+            type=ProjectGroupType.EXTERNAL,
+            sync_enabled=True,
+        ),
+    )
+    service = SyncCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITHUB: _FailingAdapter([])}),
+        event_publisher=cast(Any, _CapturePublisher()),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        run_async(
+            service.pull_provider_updates(
+                provider=ExternalProvider.GITHUB,
+                since=now - timedelta(hours=1),
+                group_id=group_id,
+            )
+        )
+
+    assert repository.isolated_groups == [(group_id, "sync worker interrupted")]
+    assert repository.events[0]["event_type"] == "integration_isolated"
+    assert repository.sync_runs[0]["status"] == "failed"
+
+
+def test_sync_command_service_chaos_interrupt_records_failed_run() -> None:
+    now = datetime.now(UTC)
+    group_id = uuid4()
+    repository = _FakeRepository(task=None, link=None)
+    service = SyncCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITHUB: _FakeAdapter([])}),
+        event_publisher=cast(Any, _CapturePublisher()),
+        merge_policy=SyncMergePolicy(),
+        settings=build_settings(system={"chaos_mode": True, "chaos_interrupt_sync": True}),
+    )
+
+    with pytest.raises(RuntimeError, match="chaos interrupt sync"):
+        run_async(
+            service.pull_provider_updates(
+                provider=ExternalProvider.GITHUB,
+                since=now - timedelta(hours=1),
+                group_id=group_id,
+            )
+        )
+
+    assert repository.isolated_groups == [(group_id, "chaos interrupt sync")]
+    assert repository.sync_runs[0]["status"] == "failed"
+    assert repository.sync_runs[0]["error"] == "chaos interrupt sync"
 
 
 def test_sync_command_service_duplicate_external_update_is_idempotent() -> None:

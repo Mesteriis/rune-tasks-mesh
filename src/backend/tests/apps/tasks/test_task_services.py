@@ -5,7 +5,7 @@ from uuid import uuid4
 from apps.tasks.application.services import TaskCommandService
 from apps.tasks.contracts import TaskColumnCreate, TaskCreate, TaskMove, TaskUpdate
 from apps.tasks.domain import SyncPolicy, Task, TaskColumn, TaskEvent, TaskStatus
-from tests.helpers import run_async
+from tests.helpers import build_settings, run_async
 
 
 class _FakeUow:
@@ -143,3 +143,36 @@ def test_task_command_service_moves_task_and_emits_task_moved() -> None:
     assert publisher.events[0].payload["column_id"] == str(target_column_id)
     assert publisher.events[0].payload["status"] == "in_progress"
     assert publisher.events[0].payload["entity_version"] == 2
+
+
+def test_task_command_service_chaos_drop_events_records_explicit_drop_marker() -> None:
+    task = _task_fixture()
+    repository = _FakeTaskRepository(task, TaskColumn(uuid4(), task.project_id, "Todo", 0))
+    service = TaskCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        event_publisher=_CapturePublisher(),
+        settings=build_settings(system={"chaos_mode": True, "chaos_drop_events": True}),
+    )
+
+    run_async(
+        service.create_task(
+            TaskCreate(
+                project_id=task.project_id,
+                title=task.title,
+                description="",
+                column_id=task.column_id,
+            )
+        )
+    )
+
+    assert repository.events == [
+        {
+            "event_type": "chaos_event_dropped",
+            "payload": {
+                "dropped_event_type": "task_created",
+                "task_id": str(task.id),
+                "entity_version": 1,
+            },
+        }
+    ]

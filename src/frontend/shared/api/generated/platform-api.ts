@@ -38,6 +38,11 @@ export interface SystemStatusRead {
   failed_jobs_count: number;
   queue_depth_sync: number;
   queue_depth_backup: number;
+  state_hash: string | null;
+  last_invariant_check_at: string | null;
+  drift_status: "ok" | "drift_detected" | "unknown";
+  queue_health: "ok" | "degraded" | "failed";
+  system_mode: "normal" | "degraded" | "recovery" | "restore";
 }
 
 export interface SystemMetricsRead {

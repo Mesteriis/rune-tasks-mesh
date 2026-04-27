@@ -1,4 +1,4 @@
-export type BackupRunStatus = "running" | "completed" | "failed";
+export type BackupRunStatus = "running" | "completed" | "failed" | "corrupted";
 
 export interface BackupRunRead {
   id: string;
@@ -29,6 +29,8 @@ export interface SyncStatusRead {
 }
 
 export type SystemComponentStatus = "ok" | "degraded" | "failed";
+export type SystemMode = "normal" | "degraded" | "recovery" | "restore";
+export type DriftStatus = "ok" | "drift_detected" | "unknown";
 
 export interface SystemStatusRead {
   last_backup_at: string | null;
@@ -38,6 +40,11 @@ export interface SystemStatusRead {
   failed_jobs_count: number;
   queue_depth_sync: number;
   queue_depth_backup: number;
+  state_hash: string | null;
+  last_invariant_check_at: string | null;
+  drift_status: DriftStatus;
+  queue_health: SystemComponentStatus;
+  system_mode: SystemMode;
 }
 
 export interface SystemHealthRead {

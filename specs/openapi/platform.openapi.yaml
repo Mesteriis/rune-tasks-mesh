@@ -185,6 +185,11 @@ components:
         - failed_jobs_count
         - queue_depth_sync
         - queue_depth_backup
+        - state_hash
+        - last_invariant_check_at
+        - drift_status
+        - queue_health
+        - system_mode
       properties:
         last_backup_at:
           type:
@@ -212,6 +217,34 @@ components:
           type: integer
         queue_depth_backup:
           type: integer
+        state_hash:
+          type:
+            - string
+            - "null"
+        last_invariant_check_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        drift_status:
+          type: string
+          enum:
+            - ok
+            - drift_detected
+            - unknown
+        queue_health:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - failed
+        system_mode:
+          type: string
+          enum:
+            - normal
+            - degraded
+            - recovery
+            - restore
     SystemMetricsRead:
       type: object
       additionalProperties: false

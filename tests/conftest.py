@@ -140,6 +140,11 @@ def app_factory() -> Iterator[Callable[..., FastAPI]]:
                     failed_jobs_count=0,
                     queue_depth_sync=0,
                     queue_depth_backup=0,
+                    state_hash=None,
+                    last_invariant_check_at=None,
+                    drift_status="unknown",
+                    queue_health="ok",
+                    system_mode="normal",
                 )
 
             async def get_system_metrics(self) -> Any:

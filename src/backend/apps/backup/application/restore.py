@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
@@ -8,6 +8,7 @@ from core.db import BaseAsyncUnitOfWork
 from apps.backup.contracts import RestoreResultRead
 from apps.backup.domain import BackupStorageAdapter
 from apps.backup.infrastructure.repositories import BACKUP_SCHEMA_VERSION, BackupRepository
+from apps.system.application.integrity import InvariantViolation, drift_check, validate_invariants
 
 SNAPSHOT_FILES = ("groups", "projects", "columns", "tasks", "relations", "events")
 
@@ -21,8 +22,17 @@ class BackupRestoreService:
     async def restore_latest_snapshot(self) -> RestoreResultRead:
         try:
             raw_snapshot = await self.storage_adapter.load_latest_snapshot()
-            snapshot = _normalize_snapshot(raw_snapshot)
-            _validate_snapshot(snapshot)
+            snapshot = normalize_backup_snapshot(raw_snapshot)
+            validate_backup_snapshot(snapshot)
+            invariant_report = validate_invariants(snapshot)
+            if not invariant_report.ok:
+                msg = _format_invariant_error(invariant_report.violations)
+                raise SnapshotValidationError(msg)
+            if _has_task_events(snapshot):
+                drift = drift_check(snapshot)
+                if not drift.matched:
+                    msg = "snapshot event replay hash mismatch"
+                    raise SnapshotValidationError(msg)
             await self.repository.replace_from_snapshot(snapshot)
             await self.repository.rebuild_indexes()
             result = _restore_result(snapshot)
@@ -59,6 +69,14 @@ def _normalize_snapshot(raw_snapshot: Mapping[str, object]) -> dict[str, object]
         "relations": list(cast(list[object], files["relations"]["relations"])),
         "events": list(cast(list[object], files["events"]["events"])),
     }
+
+
+def normalize_backup_snapshot(raw_snapshot: Mapping[str, object]) -> dict[str, object]:
+    return _normalize_snapshot(raw_snapshot)
+
+
+def validate_backup_snapshot(snapshot: Mapping[str, object]) -> None:
+    _validate_snapshot(snapshot)
 
 
 def _metadata(payload: Mapping[str, object]) -> dict[str, object]:
@@ -168,4 +186,22 @@ def _restore_result(snapshot: Mapping[str, object]) -> RestoreResultRead:
     )
 
 
-__all__ = ["BackupRestoreService", "SnapshotValidationError"]
+def _has_task_events(snapshot: Mapping[str, object]) -> bool:
+    return any(
+        event.get("event_type") in {"task_created", "task_updated", "task_moved"}
+        for event in cast(list[Mapping[str, object]], snapshot["events"])
+    )
+
+
+def _format_invariant_error(violations: Iterable[InvariantViolation]) -> str:
+    violation_list = list(violations)
+    first = violation_list[0]
+    return f"snapshot invariant violation: {first.code} {first.entity} {first.entity_id}"
+
+
+__all__ = [
+    "BackupRestoreService",
+    "SnapshotValidationError",
+    "normalize_backup_snapshot",
+    "validate_backup_snapshot",
+]

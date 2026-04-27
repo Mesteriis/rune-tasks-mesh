@@ -14,11 +14,15 @@ backup_runs_table = Table(
     Column("snapshot_id", SqlUuid(as_uuid=True), nullable=True),
     Column("snapshot_created_at", DateTime(timezone=True), nullable=True),
     Column("snapshot_version", Integer(), nullable=True),
+    Column("state_hash", String(length=64), nullable=True),
     Column("duration_ms", Integer(), nullable=True),
     Column("started_at", DateTime(timezone=True), nullable=False),
     Column("completed_at", DateTime(timezone=True), nullable=True),
     Column("error", Text(), nullable=True),
-    CheckConstraint("status IN ('running', 'completed', 'failed')", name="backup_runs_status_supported"),
+    CheckConstraint(
+        "status IN ('running', 'completed', 'failed', 'corrupted')",
+        name="backup_runs_status_supported",
+    ),
 )
 Index("ix_backup_runs_started_at", backup_runs_table.c.started_at)
 Index("ix_backup_runs_status", backup_runs_table.c.status)

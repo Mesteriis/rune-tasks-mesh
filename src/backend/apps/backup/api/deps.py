@@ -46,6 +46,7 @@ def get_backup_orchestrator(
                 settings=_git_backup_settings(settings),
                 writer=LocalBackupWriter(),
             ),
+            settings=settings,
         ),
         event_publisher=BackupEventBusPublisher(),
         repository=repository,

@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from apps.backup.application import BackupCommandService, BackupOrchestrator
 from apps.backup.domain import BackupRun, BackupRunStatus, SystemEvent
-from tests.helpers import run_async
+from tests.helpers import build_settings, run_async
 
 
 class _FakeUow:
@@ -32,6 +32,7 @@ class _FakeBackupRepository:
         snapshot_id: UUID,
         snapshot_created_at: datetime,
         snapshot_version: int,
+        state_hash: str,
     ) -> BackupRun:
         run = BackupRun(
             id=uuid4(),
@@ -43,6 +44,7 @@ class _FakeBackupRepository:
             snapshot_id=snapshot_id,
             snapshot_created_at=snapshot_created_at,
             snapshot_version=snapshot_version,
+            state_hash=state_hash,
             duration_ms=None,
             started_at=datetime.now(UTC),
             completed_at=None,
@@ -67,6 +69,17 @@ class _FakeBackupRepository:
             duration_ms=duration_ms,
             completed_at=datetime.now(UTC),
             error=None,
+        )
+
+    async def corrupt_run(self, *, run_id: UUID, error: str, duration_ms: int) -> BackupRun:
+        return self._replace_run(
+            run_id,
+            status=BackupRunStatus.CORRUPTED,
+            committed=False,
+            commit_sha=None,
+            duration_ms=duration_ms,
+            completed_at=datetime.now(UTC),
+            error=error,
         )
 
     async def fail_run(self, *, run_id: UUID, error: str, duration_ms: int) -> BackupRun:
@@ -123,6 +136,7 @@ class _FakeBackupRepository:
                     snapshot_id=run.snapshot_id,
                     snapshot_created_at=run.snapshot_created_at,
                     snapshot_version=run.snapshot_version,
+                    state_hash=run.state_hash,
                     duration_ms=duration_ms,
                     started_at=run.started_at,
                     completed_at=completed_at,
@@ -188,6 +202,7 @@ def _snapshot() -> dict[str, object]:
                 "group_type": "local",
                 "sync_enabled": False,
                 "config": {},
+                "entity_version": 2,
             }
         ],
         "projects": [
@@ -197,10 +212,32 @@ def _snapshot() -> dict[str, object]:
                 "name": "Runtime",
                 "external_id": None,
                 "sync_enabled": False,
+                "entity_version": 3,
             }
         ],
-        "columns": [{"id": "column-1", "project_id": "project-1", "name": "Signal", "column_order": 10}],
-        "tasks": [{"id": "task-1", "project_id": "project-1", "title": "Back up events"}],
+        "columns": [
+            {
+                "id": "column-1",
+                "project_id": "project-1",
+                "name": "Signal",
+                "column_order": 10,
+                "entity_version": 4,
+            }
+        ],
+        "tasks": [
+            {
+                "id": "task-1",
+                "project_id": "project-1",
+                "title": "Back up events",
+                "description": "",
+                "status": "todo",
+                "column_id": "column-1",
+                "created_at": "2026-04-27T10:00:00+00:00",
+                "updated_at": "2026-04-27T10:00:00+00:00",
+                "sync_policy": "manual",
+                "entity_version": 5,
+            }
+        ],
         "relations": [],
         "events": [],
     }
@@ -256,3 +293,56 @@ def test_backup_orchestrator_records_failure_event_without_blocking_caller() -> 
     assert result.error == "push rejected"
     assert [event.event_type for event in repository.events] == ["backup_failed"]
     assert publisher.failed[0]["status"] == BackupRunStatus.FAILED.value
+
+
+def test_backup_orchestrator_marks_invalid_snapshot_corrupted_without_publishing_failure() -> None:
+    snapshot = _snapshot()
+    cast(list[dict[str, object]], snapshot["groups"])[0]["sync_enabled"] = True
+    repository = _FakeBackupRepository(snapshot)
+    storage = _FakeStorageAdapter()
+    publisher = _CapturePublisher()
+    uow = _FakeUow()
+    orchestrator = BackupOrchestrator(
+        command_service=BackupCommandService(
+            uow=cast(Any, uow),
+            repository=cast(Any, repository),
+            storage_adapter=cast(Any, storage),
+        ),
+        event_publisher=cast(Any, publisher),
+        repository=cast(Any, repository),
+        uow=cast(Any, uow),
+    )
+
+    result = run_async(orchestrator.run_backup())
+
+    assert result.status == BackupRunStatus.CORRUPTED
+    assert result.error is not None
+    assert "backup invariant violation" in result.error
+    assert storage.calls == []
+    assert [event.event_type for event in repository.events] == ["backup_corruption"]
+    assert publisher.failed == []
+
+
+def test_backup_orchestrator_chaos_interrupt_records_failed_run_before_returning() -> None:
+    repository = _FakeBackupRepository(_snapshot())
+    storage = _FakeStorageAdapter()
+    publisher = _CapturePublisher()
+    uow = _FakeUow()
+    orchestrator = BackupOrchestrator(
+        command_service=BackupCommandService(
+            uow=cast(Any, uow),
+            repository=cast(Any, repository),
+            storage_adapter=cast(Any, storage),
+            settings=build_settings(system={"chaos_mode": True, "chaos_interrupt_backup": True}),
+        ),
+        event_publisher=cast(Any, publisher),
+        repository=cast(Any, repository),
+        uow=cast(Any, uow),
+    )
+
+    result = run_async(orchestrator.run_backup())
+
+    assert result.status == BackupRunStatus.FAILED
+    assert result.error == "chaos interrupt backup"
+    assert storage.calls == []
+    assert [event.event_type for event in repository.events] == ["backup_failed"]

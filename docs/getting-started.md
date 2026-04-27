@@ -223,8 +223,15 @@ Recovery and determinism notes:
   validated backup snapshot before serving traffic.
 - Event replay lives in the backup application layer and is used for
   deterministic snapshot plus event-log validation.
+- System status exposes the current mode, state hash, last invariant check,
+  drift status and queue health at `/api/v1/system/status`.
+- Backups are reloaded and invariant-checked after export; invalid backups are
+  marked `corrupted` instead of being published as successful snapshots.
 - Duplicate queue claims for completed or dead-lettered jobs are ignored by the
   queue ledger.
+- Chaos testing can be enabled with `SYSTEM__CHAOS_MODE=true` plus one of
+  `SYSTEM__CHAOS_DROP_EVENTS`, `SYSTEM__CHAOS_DUPLICATE_JOBS`,
+  `SYSTEM__CHAOS_INTERRUPT_BACKUP`, or `SYSTEM__CHAOS_INTERRUPT_SYNC`.
 
 ## Typical Developer Workflow
 

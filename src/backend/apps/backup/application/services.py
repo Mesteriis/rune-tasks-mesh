@@ -1,6 +1,7 @@
 import asyncio
 import json
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -10,10 +11,13 @@ from typing import cast
 from uuid import UUID
 
 from core.db import BaseAsyncUnitOfWork
+from core.settings import Settings
 
+from apps.backup.application.restore import normalize_backup_snapshot
 from apps.backup.contracts import BackupRunRead, BackupStatusRead
 from apps.backup.domain import BackupEventPublisher, BackupRun, BackupStorageAdapter
 from apps.backup.infrastructure.repositories import BACKUP_SCHEMA_VERSION, BackupRepository
+from apps.system.application.integrity import InvariantViolation, compute_state_hash, validate_invariants
 
 
 @dataclass(slots=True)
@@ -21,6 +25,7 @@ class BackupCommandService:
     uow: BaseAsyncUnitOfWork
     repository: BackupRepository
     storage_adapter: BackupStorageAdapter
+    settings: Settings | None = None
 
     async def run_backup(self) -> BackupRunRead:
         started_perf = perf_counter()
@@ -29,6 +34,8 @@ class BackupCommandService:
         metadata = _snapshot_metadata(snapshot)
         files = _snapshot_files(snapshot)
         content_hash = _hash_snapshot_content(snapshot)
+        verified_snapshot = normalize_backup_snapshot(_snapshot_from_files(files))
+        state_hash = compute_state_hash(verified_snapshot)
         snapshot_id = UUID(str(metadata["snapshot_id"]))
         snapshot_created_at = datetime.fromisoformat(str(metadata["created_at"]))
         snapshot_version = int(str(metadata["snapshot_version"]))
@@ -40,10 +47,27 @@ class BackupCommandService:
             snapshot_id=snapshot_id,
             snapshot_created_at=snapshot_created_at,
             snapshot_version=snapshot_version,
+            state_hash=state_hash,
         )
         await self.uow.commit()
 
         try:
+            report = validate_invariants(verified_snapshot)
+            if not report.ok:
+                corrupted = await self.repository.corrupt_run(
+                    run_id=run.id,
+                    error=_format_invariant_error(report.violations),
+                    duration_ms=_duration_ms(started_perf),
+                )
+                await self.uow.commit()
+                raise BackupCorruptionError(corrupted)
+            if (
+                self.settings is not None
+                and self.settings.system.chaos_mode
+                and self.settings.system.chaos_interrupt_backup
+            ):
+                msg = "chaos interrupt backup"
+                raise RuntimeError(msg)
             commit_sha = None
             if await self.repository.latest_successful_hash() != content_hash:
                 commit_sha = await self.storage_adapter.publish_snapshot(
@@ -61,6 +85,8 @@ class BackupCommandService:
             await self.uow.commit()
             return _run_read(completed)
         except Exception as exc:
+            if isinstance(exc, BackupCorruptionError):
+                raise
             failed = await self.repository.fail_run(
                 run_id=run.id, error=str(exc), duration_ms=_duration_ms(started_perf)
             )
@@ -102,9 +128,13 @@ class BackupOrchestrator:
         except BackupExecutionError as exc:
             failed = _run_read(exc.run)
             payload = failed.model_dump(mode="json")
-            await self.repository.record_event(event_type="backup_failed", payload=payload)
+            await self.repository.record_event(
+                event_type="backup_corruption" if isinstance(exc, BackupCorruptionError) else "backup_failed",
+                payload=payload,
+            )
             await self.uow.commit()
-            await self.event_publisher.publish_backup_failed(payload)
+            if not isinstance(exc, BackupCorruptionError):
+                await self.event_publisher.publish_backup_failed(payload)
             if raise_on_failure:
                 raise
             return failed
@@ -114,6 +144,10 @@ class BackupExecutionError(Exception):
     def __init__(self, run: BackupRun) -> None:
         self.run = run
         super().__init__(run.error or "backup failed")
+
+
+class BackupCorruptionError(BackupExecutionError):
+    pass
 
 
 def _run_read(run: BackupRun) -> BackupRunRead:
@@ -127,6 +161,7 @@ def _run_read(run: BackupRun) -> BackupRunRead:
         snapshot_id=run.snapshot_id,
         snapshot_created_at=run.snapshot_created_at,
         snapshot_version=run.snapshot_version,
+        state_hash=run.state_hash,
         duration_ms=run.duration_ms,
         started_at=run.started_at,
         completed_at=run.completed_at,
@@ -193,6 +228,16 @@ def _snapshot_metadata(snapshot: dict[str, object]) -> dict[str, object]:
     return metadata
 
 
+def _snapshot_from_files(files: dict[str, str]) -> dict[str, object]:
+    return {name.removesuffix(".json"): json.loads(content) for name, content in files.items()}
+
+
+def _format_invariant_error(violations: Iterable[InvariantViolation]) -> str:
+    violation_list = list(violations)
+    first = violation_list[0]
+    return f"backup invariant violation: {first.code} {first.entity} {first.entity_id}"
+
+
 def _duration_ms(started_perf: float) -> int:
     return max(0, int((perf_counter() - started_perf) * 1000))
 
@@ -222,6 +267,7 @@ def _write_files_sync(root: Path, snapshot_date: str, files: dict[str, str]) -> 
 
 __all__ = [
     "BackupCommandService",
+    "BackupCorruptionError",
     "BackupExecutionError",
     "BackupOrchestrator",
     "BackupQueryService",

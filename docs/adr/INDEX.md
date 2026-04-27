@@ -91,6 +91,7 @@ quarantine, promotion, metadata, audit, state, or storage, also read:
 - [ADR-1107](./product/1107-local-external-groups-and-taskq-backups.md)
 - [ADR-1108](./product/1108-observable-restore-consistent-task-mesh.md)
 - [ADR-1109](./product/1109-deterministic-event-replay-and-domain-hardening.md)
+- [ADR-1110](./product/1110-system-integrity-governance.md)
 
 ### Frontend
 

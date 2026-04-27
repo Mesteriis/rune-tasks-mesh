@@ -91,6 +91,11 @@ function mockTaskMeshResponses() {
         failed_jobs_count: 0,
         queue_depth_sync: 0,
         queue_depth_backup: 0,
+        state_hash: "abcdef123456",
+        last_invariant_check_at: "2026-04-27T10:00:00Z",
+        drift_status: "ok",
+        queue_health: "ok",
+        system_mode: "normal",
       }))
       .mockResolvedValueOnce(jsonResponse({
         status: "ok",

@@ -87,7 +87,15 @@ class SystemSettings(BaseSettings):
     model_config = _section_settings_config("SYSTEM__")
 
     health_timeout_seconds: float = 5.0
-    mode: Literal["normal", "restore"] = "normal"
+    mode: Literal["normal", "degraded", "recovery", "restore"] = "normal"
+    max_queue_depth: int = Field(default=1_000, ge=1)
+    dlq_alert_threshold: int = Field(default=1, ge=0)
+    stuck_job_seconds: int = Field(default=900, ge=1)
+    chaos_mode: bool = False
+    chaos_drop_events: bool = False
+    chaos_duplicate_jobs: bool = False
+    chaos_interrupt_backup: bool = False
+    chaos_interrupt_sync: bool = False
 
     @field_validator("health_timeout_seconds")
     @classmethod

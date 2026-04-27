@@ -6,6 +6,7 @@ from uuid import UUID
 
 from core.db import BaseAsyncUnitOfWork
 from core.errors import ResourceNotFoundError
+from core.settings import Settings
 
 from apps.integrations.domain import ExternalTask, IntegrationAdapterRegistry
 from apps.sync.contracts import NormalizedExternalTaskIn, SyncResultRead, SyncRunRead, SyncStatusRead
@@ -29,6 +30,7 @@ class SyncCommandService:
     adapter_registry: IntegrationAdapterRegistry
     event_publisher: SyncEventPublisher
     merge_policy: SyncMergePolicy
+    settings: Settings | None = None
 
     async def ingest_external_update(
         self,
@@ -58,6 +60,13 @@ class SyncCommandService:
         started_at = datetime.now(UTC)
         started_perf = perf_counter()
         try:
+            if (
+                self.settings is not None
+                and self.settings.system.chaos_mode
+                and self.settings.system.chaos_interrupt_sync
+            ):
+                msg = "chaos interrupt sync"
+                raise RuntimeError(msg)
             external_tasks = await adapter.fetch_updates(since)
             results = tuple(
                 [
@@ -96,6 +105,15 @@ class SyncCommandService:
                 )
         except Exception as exc:
             await self.uow.rollback()
+            if group_id is not None:
+                await self.repository.isolate_group(
+                    group_id=group_id,
+                    reason=str(exc),
+                )
+                await self.repository.record_event(
+                    event_type="integration_isolated",
+                    payload={"group_id": str(group_id), "provider": provider.value, "reason": str(exc)},
+                )
             await self.repository.record_sync_run(
                 provider=provider,
                 group_id=group_id,

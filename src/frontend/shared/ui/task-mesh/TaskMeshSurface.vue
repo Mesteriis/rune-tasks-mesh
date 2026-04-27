@@ -95,7 +95,7 @@ const queueStatusLabel = computed(() => {
   if (!status) {
     return "queues unavailable";
   }
-  return `queues s:${status.queue_depth_sync} b:${status.queue_depth_backup}, failures ${status.failed_jobs_count}`;
+  return `queues ${status.queue_health} s:${status.queue_depth_sync} b:${status.queue_depth_backup}`;
 });
 
 const metricsStatusLabel = computed(() => {
@@ -104,6 +104,16 @@ const metricsStatusLabel = computed(() => {
     return "metrics unavailable";
   }
   return `${metrics.tasks_count} tasks, ${metrics.events_count} events`;
+});
+
+const integrityStatusLabel = computed(() => {
+  const status = state.systemStatus;
+  if (!status) {
+    return "integrity unavailable";
+  }
+  const hash = status.state_hash ? status.state_hash.slice(0, 8) : "no hash";
+  const invariantCheck = status.last_invariant_check_at ? formatTime(status.last_invariant_check_at) : "not checked";
+  return `mode ${status.system_mode}, drift ${status.drift_status}, invariants ${invariantCheck}, hash ${hash}`;
 });
 
 function formatTime(value: string): string {
@@ -334,7 +344,7 @@ function onTaskTitleInput(event: Event): void {
             <span>
               <span
                 class="task-mesh-ops-status__dot"
-                :class="{ 'is-warning': (state.systemStatus?.failed_jobs_count ?? 0) > 0 }"
+                :class="statusDotClass(state.systemStatus?.queue_health)"
                 aria-hidden="true"
               />
               {{ queueStatusLabel }}
@@ -345,6 +355,17 @@ function onTaskTitleInput(event: Event): void {
                 aria-hidden="true"
               />
               {{ metricsStatusLabel }}
+            </span>
+            <span>
+              <span
+                class="task-mesh-ops-status__dot"
+                :class="{
+                  'is-danger': state.systemStatus?.drift_status === 'drift_detected',
+                  'is-warning': state.systemStatus?.system_mode === 'degraded',
+                }"
+                aria-hidden="true"
+              />
+              {{ integrityStatusLabel }}
             </span>
           </div>
         </section>

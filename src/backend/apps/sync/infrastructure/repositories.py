@@ -4,6 +4,7 @@ from typing import cast
 from uuid import UUID, uuid4
 
 from core.db import AsyncRepository, next_entity_version
+from core.errors import ValidationFailedError
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -207,6 +208,13 @@ class SyncRepository(AsyncRepository):
             )
         )
 
+    async def isolate_group(self, *, group_id: UUID, reason: str) -> None:
+        await self.session.execute(
+            update(project_groups_table)
+            .where(project_groups_table.c.id == group_id)
+            .values(sync_enabled=False, entity_version=await next_entity_version(self.session))
+        )
+
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         values: dict[str, object] = {
             "title": external_task.title,
@@ -219,7 +227,7 @@ class SyncRepository(AsyncRepository):
 
         result = await self.session.execute(
             update(tasks_table)
-            .where(tasks_table.c.id == task.id)
+            .where(tasks_table.c.id == task.id, tasks_table.c.entity_version == task.entity_version)
             .values(**values)
             .returning(
                 tasks_table.c.id,
@@ -234,7 +242,15 @@ class SyncRepository(AsyncRepository):
                 tasks_table.c.entity_version,
             )
         )
-        return _task_from_row(result.mappings().one())
+        row = result.mappings().one_or_none()
+        if row is None:
+            raise ValidationFailedError(
+                details={
+                    "task_id": str(task.id),
+                    "reason": "task_entity_version_changed_during_sync",
+                }
+            )
+        return _task_from_row(row)
 
     async def update_link_state(
         self,

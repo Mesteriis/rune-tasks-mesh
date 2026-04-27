@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from core.db import BaseAsyncUnitOfWork
+from core.settings import Settings
 
 from apps.tasks.contracts import TaskColumnCreate, TaskColumnRead, TaskCreate, TaskMove, TaskRead, TaskUpdate
 from apps.tasks.domain import Task, TaskEvent, TaskEventPublisher
@@ -14,6 +15,7 @@ class TaskCommandService:
     uow: BaseAsyncUnitOfWork
     repository: TaskRepository
     event_publisher: TaskEventPublisher
+    settings: Settings | None = None
 
     async def create_column(self, command: TaskColumnCreate) -> TaskColumnRead:
         column = await self.repository.create_column(command)
@@ -23,7 +25,7 @@ class TaskCommandService:
     async def create_task(self, command: TaskCreate) -> TaskRead:
         task = await self.repository.create_task(command)
         event_payload = _task_event_payload(task)
-        await self.repository.record_event(event_type="task_created", payload=event_payload)
+        await self._record_task_event(event_type="task_created", payload=event_payload)
         await self.uow.commit()
         await self.event_publisher.publish(
             TaskEvent(
@@ -39,7 +41,7 @@ class TaskCommandService:
     async def update_task(self, task_id: UUID, command: TaskUpdate) -> TaskRead:
         task = await self.repository.update_task(task_id, command)
         event_payload = _task_event_payload(task)
-        await self.repository.record_event(event_type="task_updated", payload=event_payload)
+        await self._record_task_event(event_type="task_updated", payload=event_payload)
         await self.uow.commit()
         await self.event_publisher.publish(
             TaskEvent(
@@ -55,7 +57,7 @@ class TaskCommandService:
     async def move_task(self, task_id: UUID, command: TaskMove) -> TaskRead:
         task = await self.repository.move_task(task_id, command)
         event_payload = _task_event_payload(task)
-        await self.repository.record_event(event_type="task_moved", payload=event_payload)
+        await self._record_task_event(event_type="task_moved", payload=event_payload)
         await self.uow.commit()
         await self.event_publisher.publish(
             TaskEvent(
@@ -67,6 +69,19 @@ class TaskCommandService:
             )
         )
         return _task_read(task)
+
+    async def _record_task_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        if self.settings is not None and self.settings.system.chaos_mode and self.settings.system.chaos_drop_events:
+            await self.repository.record_event(
+                event_type="chaos_event_dropped",
+                payload={
+                    "dropped_event_type": event_type,
+                    "task_id": payload.get("task_id"),
+                    "entity_version": payload.get("entity_version"),
+                },
+            )
+            return
+        await self.repository.record_event(event_type=event_type, payload=payload)
 
 
 def _task_read(task: Task) -> TaskRead:

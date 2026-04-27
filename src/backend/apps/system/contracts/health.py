@@ -29,6 +29,8 @@ class ReadinessProbe(BaseModel):
 
 
 SystemComponentStatus = Literal["ok", "degraded", "failed"]
+SystemMode = Literal["normal", "degraded", "recovery", "restore"]
+DriftStatus = Literal["ok", "drift_detected", "unknown"]
 
 
 class SystemStatusRead(BaseModel):
@@ -41,6 +43,11 @@ class SystemStatusRead(BaseModel):
     failed_jobs_count: int
     queue_depth_sync: int
     queue_depth_backup: int
+    state_hash: str | None
+    last_invariant_check_at: datetime | None
+    drift_status: DriftStatus
+    queue_health: SystemComponentStatus
+    system_mode: SystemMode
 
 
 class SystemHealthRead(BaseModel):
@@ -86,10 +93,12 @@ __all__ = [
     "DeadLetterJobRead",
     "DeadLetterJobsRead",
     "DependencyProbe",
+    "DriftStatus",
     "LivenessProbe",
     "ReadinessProbe",
     "SystemComponentStatus",
     "SystemHealthRead",
     "SystemMetricsRead",
+    "SystemMode",
     "SystemStatusRead",
 ]

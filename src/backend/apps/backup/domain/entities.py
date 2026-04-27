@@ -6,6 +6,7 @@ from uuid import UUID
 
 class BackupRunStatus(StrEnum):
     COMPLETED = "completed"
+    CORRUPTED = "corrupted"
     FAILED = "failed"
     RUNNING = "running"
 
@@ -21,6 +22,7 @@ class BackupRun:
     snapshot_id: UUID | None
     snapshot_created_at: datetime | None
     snapshot_version: int | None
+    state_hash: str | None
     duration_ms: int | None
     started_at: datetime
     completed_at: datetime | None

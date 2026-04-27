@@ -31,6 +31,7 @@ def _backup_run_from_row(row: RowMapping) -> BackupRun:
         snapshot_id=cast(UUID | None, row["snapshot_id"]),
         snapshot_created_at=cast(datetime | None, row["snapshot_created_at"]),
         snapshot_version=cast(int | None, row["snapshot_version"]),
+        state_hash=cast(str | None, row["state_hash"]),
         duration_ms=cast(int | None, row["duration_ms"]),
         started_at=cast(datetime, row["started_at"]),
         completed_at=cast(datetime | None, row["completed_at"]),
@@ -89,6 +90,7 @@ class BackupRepository(AsyncRepository):
         snapshot_id: UUID,
         snapshot_created_at: datetime,
         snapshot_version: int,
+        state_hash: str,
     ) -> BackupRun:
         now = _utcnow()
         result = await self.session.execute(
@@ -103,6 +105,7 @@ class BackupRepository(AsyncRepository):
                 snapshot_id=snapshot_id,
                 snapshot_created_at=snapshot_created_at,
                 snapshot_version=snapshot_version,
+                state_hash=state_hash,
                 duration_ms=None,
                 started_at=now,
                 completed_at=None,
@@ -141,6 +144,20 @@ class BackupRepository(AsyncRepository):
             .where(backup_runs_table.c.id == run_id)
             .values(
                 status=BackupRunStatus.FAILED.value,
+                completed_at=_utcnow(),
+                duration_ms=duration_ms,
+                error=error,
+            )
+            .returning(backup_runs_table)
+        )
+        return _backup_run_from_row(result.mappings().one())
+
+    async def corrupt_run(self, *, run_id: UUID, error: str, duration_ms: int) -> BackupRun:
+        result = await self.session.execute(
+            update(backup_runs_table)
+            .where(backup_runs_table.c.id == run_id)
+            .values(
+                status=BackupRunStatus.CORRUPTED.value,
                 completed_at=_utcnow(),
                 duration_ms=duration_ms,
                 error=error,

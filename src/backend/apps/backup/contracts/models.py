@@ -18,6 +18,7 @@ class BackupRunRead(BaseModel):
     snapshot_id: UUID | None
     snapshot_created_at: datetime | None
     snapshot_version: int | None
+    state_hash: str | None
     duration_ms: int | None
     started_at: datetime
     completed_at: datetime | None
@@ -59,7 +60,6 @@ class ReplayTaskRead(BaseModel):
     column_id: UUID
     sync_policy: str
     entity_version: int
-    updated_at: datetime
 
 
 class ReplayResultRead(BaseModel):

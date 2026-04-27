@@ -36,6 +36,12 @@ FastAPI-served app container.
 - System observability API for status, health, metrics and dead-letter jobs
 - TaskQ/Taskiq job ledger with attempts, last error, exponential retry metadata
   and dead-letter state after retry exhaustion
+- System integrity engine with invariant validation, deterministic state hashes,
+  drift checks and explicit `corrupted` backup state
+- Background self-diagnostics for invariants, drift, queue governance, backup
+  integrity and current system mode
+- Chaos controls for dropped task events, duplicate queued jobs and interrupted
+  backup/sync workers
 - MCP-style tool descriptors and call adapter for `create_task`,
   `update_task`, `move_task` and `sync_task`
 - Minimal Telegram command service for `/task create`, `/task list` and
@@ -45,7 +51,8 @@ FastAPI-served app container.
 - FastAPI-served Vue workspace at `/`
 - Belovodye-themed Kanban control plane with drag/drop moves, optimistic
   updates, top project selector, task-flow topology strip, provider sync
-  indicators, backup/sync status and realtime activity timeline
+  indicators, system integrity panel, backup/sync status and realtime activity
+  timeline
 
 ## Architecture
 
@@ -120,7 +127,9 @@ BACKUP__BRANCH=main
 
 When `BACKUP__ENABLED=false`, backup jobs still export a local snapshot into
 the worktree path but do not commit or push. Identical snapshots are detected by
-content hash and do not create duplicate git commits.
+content hash and do not create duplicate git commits. Every exported backup is
+reloaded, validated against system invariants and assigned a deterministic
+state hash before it can be completed.
 
 Restore mode:
 
@@ -130,12 +139,27 @@ SYSTEM__MODE=restore
 
 When restore mode is enabled, startup clones or opens the configured backup
 repository, loads the newest snapshot, validates group/project/column/task/link
-integrity, restores the database and records a `restore_completed` event.
+integrity, validates replay drift when task events are present, restores the
+database and records a `restore_completed` event.
 
 Event replay is available inside the backup application layer for deterministic
 snapshot plus event-log validation. Task events carry full task state and
 `entity_version`, while replay applies only version-advancing events and rejects
 orphan project or column references.
+
+System integrity settings:
+
+```env
+SYSTEM__MODE=normal
+SYSTEM__MAX_QUEUE_DEPTH=1000
+SYSTEM__DLQ_ALERT_THRESHOLD=1
+SYSTEM__STUCK_JOB_SECONDS=900
+SYSTEM__CHAOS_MODE=false
+SYSTEM__CHAOS_DROP_EVENTS=false
+SYSTEM__CHAOS_DUPLICATE_JOBS=false
+SYSTEM__CHAOS_INTERRUPT_BACKUP=false
+SYSTEM__CHAOS_INTERRUPT_SYNC=false
+```
 
 Manual development still uses the template tooling:
 
@@ -188,6 +212,9 @@ docker build -f docker/Dockerfile --target backend .
 - Determinism slice: strict integration group/project sync metadata, persistent
   task/sync/integration events, deterministic event replay and duplicate queue
   claim protection
+- Integrity slice: invariant validation, deterministic state hashing,
+  backup/restore verification, self-diagnostics, queue governance, chaos mode
+  and the System Integrity Panel
 
 See the product ADRs under `docs/adr/product/` for the current architecture
 decisions.

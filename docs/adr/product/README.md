@@ -35,3 +35,4 @@ Current accepted ADRs:
 - [1107-local-external-groups-and-taskq-backups.md](./1107-local-external-groups-and-taskq-backups.md)
 - [1108-observable-restore-consistent-task-mesh.md](./1108-observable-restore-consistent-task-mesh.md)
 - [1109-deterministic-event-replay-and-domain-hardening.md](./1109-deterministic-event-replay-and-domain-hardening.md)
+- [1110-system-integrity-governance.md](./1110-system-integrity-governance.md)

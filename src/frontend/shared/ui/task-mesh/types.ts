@@ -3,8 +3,10 @@ export type TaskMeshSyncPolicy = "manual" | "read_only" | "bidirectional";
 export type TaskMeshSyncState = "ok" | "conflict" | "error";
 export type TaskMeshTaskStatus = "todo" | "in_progress" | "blocked" | "done" | "archived";
 export type TaskMeshGroupType = "external" | "local";
-export type TaskMeshBackupRunStatus = "running" | "completed" | "failed";
+export type TaskMeshBackupRunStatus = "running" | "completed" | "failed" | "corrupted";
 export type TaskMeshSystemComponentStatus = "ok" | "degraded" | "failed";
+export type TaskMeshSystemMode = "normal" | "degraded" | "recovery" | "restore";
+export type TaskMeshDriftStatus = "ok" | "drift_detected" | "unknown";
 
 export interface TaskMeshProjectView {
   id: string;
@@ -86,6 +88,11 @@ export interface TaskMeshSystemStatusView {
   failed_jobs_count: number;
   queue_depth_sync: number;
   queue_depth_backup: number;
+  state_hash: string | null;
+  last_invariant_check_at: string | null;
+  drift_status: TaskMeshDriftStatus;
+  queue_health: TaskMeshSystemComponentStatus;
+  system_mode: TaskMeshSystemMode;
 }
 
 export interface TaskMeshSystemHealthView {

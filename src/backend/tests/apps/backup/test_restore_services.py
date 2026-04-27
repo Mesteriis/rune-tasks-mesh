@@ -85,6 +85,43 @@ def test_restore_rejects_orphan_tasks_before_replacing_database() -> None:
     assert repository.events[0][0] == "restore_failed"
 
 
+def test_restore_rejects_snapshot_when_event_replay_drifts() -> None:
+    snapshot = _raw_snapshot()
+    task_file = cast(dict[str, object], snapshot["tasks"])
+    event_file = cast(dict[str, object], snapshot["events"])
+    task = cast(list[dict[str, object]], task_file["tasks"])[0]
+    event_file["events"] = [
+        {
+            "id": str(uuid4()),
+            "event_type": "task_updated",
+            "payload": {
+                "task_id": task["id"],
+                "project_id": task["project_id"],
+                "title": "Different replay title",
+                "description": task["description"],
+                "status": task["status"],
+                "column_id": task["column_id"],
+                "sync_policy": task["sync_policy"],
+                "entity_version": task["entity_version"],
+            },
+            "occurred_at": "2026-04-27T10:00:00+00:00",
+            "entity_version": task["entity_version"],
+        }
+    ]
+    repository = _FakeRestoreRepository()
+    service = BackupRestoreService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        storage_adapter=cast(Any, _FakeStorageAdapter(snapshot)),
+    )
+
+    with pytest.raises(SnapshotValidationError, match="event replay hash mismatch"):
+        run_async(service.restore_latest_snapshot())
+
+    assert repository.replaced_snapshot is None
+    assert repository.events[0][0] == "restore_failed"
+
+
 def test_restore_rolls_back_and_records_failure_when_restore_is_interrupted() -> None:
     repository = _FakeRestoreRepository(fail_replace=True)
     uow = _FakeUow()
