@@ -44,6 +44,6 @@ Use the repository-root `.env` for runtime configuration. Backend settings read
 their own namespaces only: `APP__*`, `API__*`, `DB__*`, `BROKER__*`,
 `SYSTEM__*`, `OBSERVABILITY__*`.
 
-Note: the backend intentionally targets Python 3.14. Syntax that is valid for
-Python 3.14 is part of the template baseline and should not be downgraded to
-fit older interpreters.
+Note: this project targets Python 3.11 to match the runtime requirement for
+Runa Task Mesh while retaining the template's strict typing and async-first
+backend conventions.

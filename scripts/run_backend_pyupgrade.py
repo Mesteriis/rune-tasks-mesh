@@ -28,7 +28,7 @@ def main() -> int:
         print("No backend Python files found.")
         return 0
 
-    result = subprocess.run(["uv", "run", "pyupgrade", "--py314-plus", *files], cwd=BACKEND_ROOT)
+    result = subprocess.run(["uv", "run", "pyupgrade", "--py311-plus", *files], cwd=BACKEND_ROOT)
     return result.returncode
 
 

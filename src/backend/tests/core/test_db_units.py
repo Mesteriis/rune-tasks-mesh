@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any, cast

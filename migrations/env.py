@@ -16,8 +16,11 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1] / "src" / "backend"
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from core.db import Base
-from core.settings import get_settings
+from core.db import Base  # noqa: E402
+from core.settings import get_settings  # noqa: E402
+
+from apps.projects.infrastructure import tables as project_tables  # noqa: E402, F401
+from apps.tasks.infrastructure import tables as task_tables  # noqa: E402, F401
 
 
 config = context.config

@@ -49,7 +49,7 @@ class ErrorDefinition:
             params = {}
         try:
             return self.default_message.format(**params)
-        except IndexError, KeyError, ValueError:
+        except (IndexError, KeyError, ValueError):
             return self.default_message
 
 

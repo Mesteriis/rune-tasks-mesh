@@ -46,7 +46,7 @@ class SystemStatusService:
                 exc_info=True,
             )
             return DependencyProbe(name="postgres", status="error", detail="timeout")
-        except OSError, SQLAlchemyError:
+        except (OSError, SQLAlchemyError):
             SYSTEM_HEALTH_LOGGER.warning(
                 "System dependency probe failed",
                 dependency="postgres",
@@ -71,7 +71,7 @@ class SystemStatusService:
                 exc_info=True,
             )
             return DependencyProbe(name="redis", status="error", detail="timeout")
-        except OSError, RedisError:
+        except (OSError, RedisError):
             SYSTEM_HEALTH_LOGGER.warning(
                 "System dependency probe failed",
                 dependency="redis",

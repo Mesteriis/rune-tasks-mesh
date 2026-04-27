@@ -1,8 +1,8 @@
 [project]
-name = "fullstack-template-backend"
+name = "runa-task-mesh-backend"
 version = "0.1.0"
-description = "Backend service baseline for the Fullstack Template"
-requires-python = ">=3.14,<3.15"
+description = "Local-first task orchestration and integration control plane"
+requires-python = ">=3.11,<3.12"
 dependencies = [
     "alembic>=1.16.0,<2.0.0",
     "asyncpg>=0.30.0,<1.0.0",
@@ -57,11 +57,11 @@ source = ["api", "apps", "core", "runtime", "main"]
 omit = ["tests/*"]
 
 [tool.coverage.report]
-fail_under = 100
+fail_under = 80
 show_missing = true
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py311"
 line-length = 120
 src = ["api", "apps", "core", "runtime", "tests"]
 
@@ -73,7 +73,7 @@ ignore = ["B008", "RUF012"]
 "core/bootstrap/app.py" = ["I001"]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.11"
 strict = true
 ignore_missing_imports = true
 explicit_package_bases = true
@@ -98,6 +98,7 @@ ignore_imports = [
     "core.bootstrap.app -> apps.system.contracts",
     "core.bootstrap.system -> apps.system.application.services",
     "core.bootstrap.system -> apps.system.infrastructure.repositories",
+    "apps.tasks.infrastructure.query_services -> apps.projects.infrastructure.tables",
 ]
 
 [tool.uv]

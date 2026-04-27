@@ -25,3 +25,4 @@ Current accepted ADRs:
 - [1002-sbom-provenance-and-signatures.md](./1002-sbom-provenance-and-signatures.md)
 - [1003-quarantine-and-security-gates.md](./1003-quarantine-and-security-gates.md)
 - [1004-storage-strategy-for-artifacts-metadata-and-decisions.md](./1004-storage-strategy-for-artifacts-metadata-and-decisions.md)
+- [1100-local-first-task-mesh-source-of-truth.md](./1100-local-first-task-mesh-source-of-truth.md)

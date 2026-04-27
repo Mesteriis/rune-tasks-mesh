@@ -21,7 +21,7 @@ class AppSettings(BaseSettings):
 
     model_config = _section_settings_config("APP__")
 
-    name: str = "Fullstack Template API"
+    name: str = "Runa Task Mesh"
     version: str = "0.1.0"
     environment: str = "local"
 
@@ -47,7 +47,7 @@ class DatabaseSettings(BaseSettings):
 
     model_config = _section_settings_config("DB__")
 
-    postgres_dsn: str = "postgresql+asyncpg://fullstack_template:fullstack_template@localhost:5432/fullstack_template"
+    postgres_dsn: str = "postgresql+asyncpg://runa_task_mesh:runa_task_mesh@localhost:5432/runa_task_mesh"
     redis_url: str = "redis://localhost:6379/0"
 
 
@@ -56,8 +56,8 @@ class BrokerSettings(BaseSettings):
 
     model_config = _section_settings_config("BROKER__")
 
-    taskiq_queue_name: str = "fullstack-template:taskiq"
-    taskiq_consumer_group_name: str = "fullstack-template:backend"
+    taskiq_queue_name: str = "runa-task-mesh:taskiq"
+    taskiq_consumer_group_name: str = "runa-task-mesh:backend"
 
 
 class SystemSettings(BaseSettings):

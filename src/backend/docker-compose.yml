@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: fullstack_template
-      POSTGRES_PASSWORD: fullstack_template
-      POSTGRES_DB: fullstack_template
+      POSTGRES_USER: runa_task_mesh
+      POSTGRES_PASSWORD: runa_task_mesh
+      POSTGRES_DB: runa_task_mesh
     ports:
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fullstack_template -d fullstack_template"]
+      test: ["CMD-SHELL", "pg_isready -U runa_task_mesh -d runa_task_mesh"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -42,7 +42,7 @@ services:
     environment:
       API__HOST: 0.0.0.0
       API__PORT: 8000
-      DB__POSTGRES_DSN: postgresql+asyncpg://fullstack_template:fullstack_template@postgres:5432/fullstack_template
+      DB__POSTGRES_DSN: postgresql+asyncpg://runa_task_mesh:runa_task_mesh@postgres:5432/runa_task_mesh
       DB__REDIS_URL: redis://redis:6379/0
       RUN_DB_MIGRATIONS: ${RUN_DB_MIGRATIONS:-true}
     depends_on:

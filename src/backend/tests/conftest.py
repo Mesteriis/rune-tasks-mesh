@@ -133,9 +133,9 @@ def _wait_for_redis(host: str, port: int) -> None:
 def postgres_container() -> Iterator[PostgresContainer]:
     with PostgresContainer(
         "postgres:17-alpine",
-        username="fullstack_template",
-        password="fullstack_template",
-        dbname="fullstack_template",
+        username="runa_task_mesh",
+        password="runa_task_mesh",
+        dbname="runa_task_mesh",
     ) as container:
         yield container
 

@@ -76,9 +76,8 @@ VITE_OBSERVABILITY_WEB_VITALS_ENABLED=true
 
 The frontend works without an extra env file for local development.
 
-Note: the backend intentionally targets Python 3.14. Syntax that is valid in
-Python 3.14 is part of the template baseline and should not be downgraded for
-older interpreters.
+Note: the backend targets Python 3.11 for Runa Task Mesh while keeping the
+template's strict typing and async-first backend conventions.
 
 ## Adding A Bounded Context
 
@@ -126,13 +125,13 @@ Manual mode:
 Use your own PostgreSQL and Redis, or start quick containers:
 
 ```bash
-docker run -d --name fullstack-template-postgres \
-  -e POSTGRES_USER=fullstack_template \
-  -e POSTGRES_PASSWORD=fullstack_template \
-  -e POSTGRES_DB=fullstack_template \
+docker run -d --name runa-task-mesh-postgres \
+  -e POSTGRES_USER=runa_task_mesh \
+  -e POSTGRES_PASSWORD=runa_task_mesh \
+  -e POSTGRES_DB=runa_task_mesh \
   -p 5432:5432 postgres:17
 
-docker run -d --name fullstack-template-redis \
+docker run -d --name runa-task-mesh-redis \
   -p 6379:6379 redis:7-alpine
 ```
 

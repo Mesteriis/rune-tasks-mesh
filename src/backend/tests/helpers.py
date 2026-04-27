@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Coroutine
-from typing import Any
+from typing import Any, TypeVar
 
 from core.settings import (
     ApiSettings,
@@ -12,8 +12,10 @@ from core.settings import (
     SystemSettings,
 )
 
+T = TypeVar("T")
 
-def run_async[T](awaitable: Coroutine[Any, Any, T]) -> T:
+
+def run_async(awaitable: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(awaitable)
 
 

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS backend-builder
+FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim AS backend-builder
 
 ENV UV_LINK_MODE=copy
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv
@@ -11,7 +11,7 @@ COPY src/backend/pyproject.toml src/backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 
-FROM python:3.14-slim AS backend
+FROM python:3.11-slim AS backend
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
