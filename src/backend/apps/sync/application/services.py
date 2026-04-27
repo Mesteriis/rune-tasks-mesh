@@ -1,0 +1,147 @@
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+from core.db import BaseAsyncUnitOfWork
+from core.errors import ResourceNotFoundError
+
+from apps.integrations.domain import ExternalTask, IntegrationAdapterRegistry
+from apps.sync.contracts import NormalizedExternalTaskIn, SyncResultRead, SyncRunRead
+from apps.sync.domain import SyncConflictStrategy, SyncMergeAction, SyncMergePolicy
+from apps.sync.infrastructure.repositories import SyncRepository
+from apps.tasks.domain import ExternalProvider, SyncState
+
+
+class SyncEventPublisher(Protocol):
+    async def publish_sync_result(self, result: SyncResultRead) -> None:
+        """Publish a sync merge result to the realtime bus."""
+
+
+@dataclass(slots=True)
+class SyncCommandService:
+    uow: BaseAsyncUnitOfWork
+    repository: SyncRepository
+    adapter_registry: IntegrationAdapterRegistry
+    event_publisher: SyncEventPublisher
+    merge_policy: SyncMergePolicy
+
+    async def ingest_external_update(
+        self,
+        payload: NormalizedExternalTaskIn,
+        *,
+        strategy: SyncConflictStrategy = SyncConflictStrategy.LAST_WRITE_WINS,
+    ) -> SyncResultRead:
+        result = await self._merge_external_update(_external_task_from_payload(payload), strategy=strategy)
+        await self.uow.commit()
+        await self.event_publisher.publish_sync_result(result)
+        return result
+
+    async def pull_provider_updates(
+        self,
+        *,
+        provider: ExternalProvider,
+        since: datetime,
+        strategy: SyncConflictStrategy = SyncConflictStrategy.LAST_WRITE_WINS,
+    ) -> SyncRunRead:
+        adapter = self.adapter_registry.get_adapter(provider)
+        if adapter is None:
+            raise ResourceNotFoundError(resource="integration adapter", details={"provider": provider.value})
+
+        external_tasks = await adapter.fetch_updates(since)
+        results = tuple(
+            [
+                await self._merge_external_update(external_task, strategy=strategy)
+                for external_task in external_tasks
+            ]
+        )
+        await self.uow.commit()
+        for result in results:
+            await self.event_publisher.publish_sync_result(result)
+
+        return SyncRunRead(
+            provider=provider,
+            since=since,
+            strategy=strategy,
+            processed=len(results),
+            applied=sum(1 for result in results if result.action == SyncMergeAction.APPLY_EXTERNAL),
+            kept_local=sum(1 for result in results if result.action == SyncMergeAction.KEEP_LOCAL),
+            conflicts=sum(1 for result in results if result.conflict),
+            missing_links=sum(1 for result in results if result.reason == "external_link_not_found"),
+            results=results,
+        )
+
+    async def _merge_external_update(
+        self,
+        external_task: ExternalTask,
+        *,
+        strategy: SyncConflictStrategy,
+    ) -> SyncResultRead:
+        link = await self.repository.get_link_by_external(external_task.provider, external_task.external_id)
+        if link is None:
+            return SyncResultRead(
+                provider=external_task.provider,
+                external_id=external_task.external_id,
+                task_id=external_task.task_id,
+                action=SyncMergeAction.NOOP,
+                sync_state=SyncState.ERROR,
+                conflict=False,
+                reason="external_link_not_found",
+            )
+
+        task = await self.repository.get_task_for_link(link)
+        if task is None:
+            updated_link = await self.repository.update_link_state(
+                link=link,
+                external_task=external_task,
+                sync_state=SyncState.ERROR,
+            )
+            return SyncResultRead(
+                provider=updated_link.provider,
+                external_id=updated_link.external_id,
+                task_id=updated_link.task_id,
+                action=SyncMergeAction.NOOP,
+                sync_state=SyncState.ERROR,
+                conflict=False,
+                reason="local_task_not_found",
+            )
+
+        decision = self.merge_policy.decide(
+            task=task,
+            link=link,
+            external_task=external_task,
+            strategy=strategy,
+        )
+        if decision.action == SyncMergeAction.APPLY_EXTERNAL:
+            task = await self.repository.apply_external_task(task=task, external_task=external_task)
+
+        updated_link = await self.repository.update_link_state(
+            link=link,
+            external_task=external_task,
+            sync_state=decision.sync_state,
+        )
+        return SyncResultRead(
+            provider=updated_link.provider,
+            external_id=updated_link.external_id,
+            task_id=task.id,
+            action=decision.action,
+            sync_state=updated_link.sync_state,
+            conflict=decision.conflict,
+            reason=decision.reason,
+        )
+
+
+def _external_task_from_payload(payload: NormalizedExternalTaskIn) -> ExternalTask:
+    return ExternalTask(
+        provider=payload.provider,
+        external_id=payload.external_id,
+        external_url=payload.external_url,
+        title=payload.title,
+        description=payload.description,
+        status=payload.status,
+        updated_at=payload.updated_at,
+        snapshot=payload.snapshot,
+        task_id=payload.task_id,
+    )
+
+
+__all__ = ["SyncCommandService", "SyncEventPublisher"]

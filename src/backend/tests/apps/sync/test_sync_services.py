@@ -1,0 +1,282 @@
+import asyncio
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any, cast
+from uuid import UUID, uuid4
+
+from apps.integrations.domain import ExternalRef, ExternalTask
+from apps.integrations.infrastructure import InMemoryIntegrationAdapterRegistry
+from apps.sync.application import PeriodicPullLoop, SyncCommandService
+from apps.sync.contracts import NormalizedExternalTaskIn, SyncRunRead
+from apps.sync.domain import SyncConflictStrategy, SyncMergeAction, SyncMergePolicy
+from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
+from tests.helpers import run_async
+
+
+class _FakeUow:
+    def __init__(self) -> None:
+        self.commit_calls = 0
+
+    async def commit(self) -> None:
+        self.commit_calls += 1
+
+
+class _FakeRepository:
+    def __init__(self, task: Task | None, link: ExternalLink | None) -> None:
+        self.task = task
+        self.link = link
+        self.applied: list[ExternalTask] = []
+        self.link_states: list[SyncState] = []
+
+    async def get_link_by_external(self, provider: ExternalProvider, external_id: str) -> ExternalLink | None:
+        if self.link is None:
+            return None
+        if self.link.provider == provider and self.link.external_id == external_id:
+            return self.link
+        return None
+
+    async def get_task_for_link(self, link: ExternalLink) -> Task | None:
+        if self.task is None or self.task.id != link.task_id:
+            return None
+        return self.task
+
+    async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
+        self.applied.append(external_task)
+        updated = Task(
+            id=task.id,
+            project_id=task.project_id,
+            title=external_task.title,
+            description=external_task.description,
+            status=external_task.status or task.status,
+            column_id=task.column_id,
+            created_at=task.created_at,
+            updated_at=external_task.updated_at,
+            sync_policy=task.sync_policy,
+        )
+        self.task = updated
+        return updated
+
+    async def update_link_state(
+        self,
+        *,
+        link: ExternalLink,
+        external_task: ExternalTask,
+        sync_state: SyncState,
+    ) -> ExternalLink:
+        self.link_states.append(sync_state)
+        updated = ExternalLink(
+            id=link.id,
+            task_id=link.task_id,
+            provider=external_task.provider,
+            external_id=external_task.external_id,
+            external_url=external_task.external_url,
+            last_sync_at=datetime.now(UTC),
+            sync_state=sync_state,
+            external_snapshot=dict(external_task.snapshot),
+        )
+        self.link = updated
+        return updated
+
+
+class _FakeAdapter:
+    provider = ExternalProvider.GITHUB
+
+    def __init__(self, updates: list[ExternalTask]) -> None:
+        self.updates = updates
+
+    async def fetch_updates(self, _since: datetime) -> list[ExternalTask]:
+        return self.updates
+
+    async def create_task(self, task: Task) -> ExternalRef:
+        return ExternalRef(provider=self.provider, external_id=str(task.id), external_url="", snapshot={})
+
+    async def update_task(self, _task: Task, _link: ExternalLink) -> None:
+        return None
+
+    async def handle_webhook(self, _payload: Mapping[str, object]) -> ExternalTask | None:
+        return None
+
+
+class _CapturePublisher:
+    def __init__(self) -> None:
+        self.results: list[object] = []
+
+    async def publish_sync_result(self, result: object) -> None:
+        self.results.append(result)
+
+
+def _task_fixture(*, updated_at: datetime) -> Task:
+    return Task(
+        id=uuid4(),
+        project_id=uuid4(),
+        title="Local title",
+        description="",
+        status=TaskStatus.TODO,
+        column_id=uuid4(),
+        created_at=updated_at - timedelta(days=1),
+        updated_at=updated_at,
+        sync_policy=SyncPolicy.BIDIRECTIONAL,
+    )
+
+
+def _link_fixture(task: Task, *, last_sync_at: datetime | None) -> ExternalLink:
+    return ExternalLink(
+        id=uuid4(),
+        task_id=task.id,
+        provider=ExternalProvider.GITHUB,
+        external_id="GH-1",
+        external_url="https://github.example/issues/1",
+        last_sync_at=last_sync_at,
+        sync_state=SyncState.OK,
+        external_snapshot={},
+    )
+
+
+def _external_task_fixture(*, updated_at: datetime) -> ExternalTask:
+    return ExternalTask(
+        provider=ExternalProvider.GITHUB,
+        external_id="GH-1",
+        external_url="https://github.example/issues/1",
+        title="External title",
+        description="Updated remotely",
+        status=TaskStatus.IN_PROGRESS,
+        updated_at=updated_at,
+        snapshot={"source": "github"},
+    )
+
+
+def test_merge_policy_last_write_wins_applies_newer_external_update() -> None:
+    now = datetime.now(UTC)
+    task = _task_fixture(updated_at=now)
+    link = _link_fixture(task, last_sync_at=now - timedelta(minutes=5))
+    external_task = _external_task_fixture(updated_at=now + timedelta(minutes=1))
+
+    decision = SyncMergePolicy().decide(
+        task=task,
+        link=link,
+        external_task=external_task,
+        strategy=SyncConflictStrategy.LAST_WRITE_WINS,
+    )
+
+    assert decision.action == SyncMergeAction.APPLY_EXTERNAL
+    assert decision.conflict is True
+    assert decision.sync_state == SyncState.OK
+
+
+def test_merge_policy_local_priority_keeps_local_and_marks_conflict() -> None:
+    now = datetime.now(UTC)
+    task = _task_fixture(updated_at=now)
+    link = _link_fixture(task, last_sync_at=now - timedelta(minutes=5))
+    external_task = _external_task_fixture(updated_at=now + timedelta(minutes=1))
+
+    decision = SyncMergePolicy().decide(
+        task=task,
+        link=link,
+        external_task=external_task,
+        strategy=SyncConflictStrategy.LOCAL_PRIORITY,
+    )
+
+    assert decision.action == SyncMergeAction.KEEP_LOCAL
+    assert decision.conflict is True
+    assert decision.sync_state == SyncState.CONFLICT
+
+
+def test_sync_command_service_ingests_external_update_with_explicit_commit_and_event() -> None:
+    now = datetime.now(UTC)
+    task = _task_fixture(updated_at=now - timedelta(minutes=10))
+    link = _link_fixture(task, last_sync_at=now - timedelta(minutes=5))
+    repository = _FakeRepository(task, link)
+    publisher = _CapturePublisher()
+    uow = _FakeUow()
+    service = SyncCommandService(
+        uow=cast(Any, uow),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry(),
+        event_publisher=cast(Any, publisher),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    result = run_async(
+        service.ingest_external_update(
+            NormalizedExternalTaskIn(
+                provider=ExternalProvider.GITHUB,
+                external_id=link.external_id,
+                external_url=link.external_url,
+                title="External title",
+                description="Updated remotely",
+                status=TaskStatus.IN_PROGRESS,
+                updated_at=now,
+                snapshot={"source": "github"},
+            )
+        )
+    )
+
+    assert result.action == SyncMergeAction.APPLY_EXTERNAL
+    assert repository.applied[0].title == "External title"
+    assert repository.link_states == [SyncState.OK]
+    assert uow.commit_calls == 1
+    assert publisher.results == [result]
+
+
+def test_sync_command_service_pull_counts_missing_external_links() -> None:
+    now = datetime.now(UTC)
+    external_task = _external_task_fixture(updated_at=now)
+    service = SyncCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, _FakeRepository(task=None, link=None)),
+        adapter_registry=InMemoryIntegrationAdapterRegistry(
+            {ExternalProvider.GITHUB: _FakeAdapter([external_task])}
+        ),
+        event_publisher=cast(Any, _CapturePublisher()),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    run = run_async(
+        service.pull_provider_updates(
+            provider=ExternalProvider.GITHUB,
+            since=now - timedelta(hours=1),
+            strategy=SyncConflictStrategy.LAST_WRITE_WINS,
+        )
+    )
+
+    assert run.processed == 1
+    assert run.missing_links == 1
+    assert run.results[0].sync_state == SyncState.ERROR
+
+
+def test_periodic_pull_loop_runs_until_stop_event_is_set() -> None:
+    now = datetime.now(UTC)
+    stop_event = asyncio.Event()
+    calls: list[tuple[ExternalProvider, datetime, SyncConflictStrategy]] = []
+
+    async def sync_once(
+        provider: ExternalProvider,
+        since: datetime,
+        strategy: SyncConflictStrategy,
+    ) -> SyncRunRead:
+        calls.append((provider, since, strategy))
+        stop_event.set()
+        return SyncRunRead(
+            provider=provider,
+            since=since,
+            strategy=strategy,
+            processed=0,
+            applied=0,
+            kept_local=0,
+            conflicts=0,
+            missing_links=0,
+            results=(),
+        )
+
+    loop = PeriodicPullLoop(
+        provider=ExternalProvider.GITHUB,
+        since=now,
+        interval_seconds=60,
+        strategy=SyncConflictStrategy.LAST_WRITE_WINS,
+        sync_once=sync_once,
+    )
+
+    run_async(loop.run(stop_event))
+
+    assert calls == [(ExternalProvider.GITHUB, now, SyncConflictStrategy.LAST_WRITE_WINS)]
+

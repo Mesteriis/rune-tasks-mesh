@@ -28,3 +28,4 @@ Current accepted ADRs:
 - [1100-local-first-task-mesh-source-of-truth.md](./1100-local-first-task-mesh-source-of-truth.md)
 - [1101-fastapi-served-task-workspace.md](./1101-fastapi-served-task-workspace.md)
 - [1102-integration-adapter-boundary.md](./1102-integration-adapter-boundary.md)
+- [1103-sync-merge-policy.md](./1103-sync-merge-policy.md)
