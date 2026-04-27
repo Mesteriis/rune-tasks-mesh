@@ -3,10 +3,16 @@ from typing import Annotated
 from core.db import BaseAsyncUnitOfWork, get_uow
 from fastapi import Depends
 
-from apps.integrations.application import IntegrationCommandService, IntegrationQueryService, McpTaskToolAdapter
+from apps.integrations.application import (
+    IntegrationCommandService,
+    IntegrationQueryService,
+    McpTaskToolAdapter,
+    TelegramBotService,
+)
 from apps.integrations.infrastructure import (
     IntegrationEventBusPublisher,
     IntegrationRepository,
+    TelegramThreadRepository,
     default_integration_registry,
 )
 from apps.sync.application import SyncCommandService
@@ -49,15 +55,32 @@ def get_mcp_task_tool_adapter(uow: BaseAsyncUnitOfWork = _UOW_DEP) -> McpTaskToo
     )
 
 
+def get_telegram_bot_service(uow: BaseAsyncUnitOfWork = _UOW_DEP) -> TelegramBotService:
+    task_commands = TaskCommandService(
+        uow=uow,
+        repository=TaskRepository(uow.session),
+        event_publisher=TaskEventBusPublisher(),
+    )
+    return TelegramBotService(
+        uow=uow,
+        task_commands=task_commands,
+        integration_repository=IntegrationRepository(uow.session),
+        thread_repository=TelegramThreadRepository(uow.session),
+    )
+
+
 IntegrationCommandServiceDep = Annotated[IntegrationCommandService, Depends(get_integration_command_service)]
 IntegrationQueryServiceDep = Annotated[IntegrationQueryService, Depends(get_integration_query_service)]
 McpTaskToolAdapterDep = Annotated[McpTaskToolAdapter, Depends(get_mcp_task_tool_adapter)]
+TelegramBotServiceDep = Annotated[TelegramBotService, Depends(get_telegram_bot_service)]
 
 __all__ = [
     "IntegrationCommandServiceDep",
     "IntegrationQueryServiceDep",
     "McpTaskToolAdapterDep",
+    "TelegramBotServiceDep",
     "get_integration_command_service",
     "get_integration_query_service",
     "get_mcp_task_tool_adapter",
+    "get_telegram_bot_service",
 ]

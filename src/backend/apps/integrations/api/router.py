@@ -2,7 +2,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 
-from apps.integrations.api.deps import IntegrationCommandServiceDep, IntegrationQueryServiceDep, McpTaskToolAdapterDep
+from apps.integrations.api.deps import (
+    IntegrationCommandServiceDep,
+    IntegrationQueryServiceDep,
+    McpTaskToolAdapterDep,
+    TelegramBotServiceDep,
+)
 from apps.integrations.contracts import (
     ExternalLinkCreate,
     ExternalLinkMutationRead,
@@ -12,6 +17,8 @@ from apps.integrations.contracts import (
     McpToolName,
     McpToolResult,
     McpToolsRead,
+    TelegramCommandResult,
+    TelegramWebhookPayload,
     WebhookPayload,
 )
 from apps.tasks.domain import ExternalProvider
@@ -36,6 +43,14 @@ async def call_mcp_tool(
     tool_adapter: McpTaskToolAdapterDep,
 ) -> McpToolResult:
     return await tool_adapter.call_tool(tool_name, payload)
+
+
+@router.post("/telegram/webhook", response_model=TelegramCommandResult, tags=["telegram:write"])
+async def handle_telegram_webhook(
+    payload: TelegramWebhookPayload,
+    bot_service: TelegramBotServiceDep,
+) -> TelegramCommandResult:
+    return await bot_service.handle_message(payload)
 
 
 @router.post("/links", response_model=ExternalLinkMutationRead, status_code=status.HTTP_201_CREATED, tags=["integrations:write"])

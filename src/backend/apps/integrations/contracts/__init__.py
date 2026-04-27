@@ -18,6 +18,7 @@ from apps.integrations.contracts.models import (
     PushTaskRequest,
     WebhookPayload,
 )
+from apps.integrations.contracts.telegram import TelegramCommandResult, TelegramWebhookPayload
 
 __all__ = [
     "ExternalLinkCreate",
@@ -35,5 +36,7 @@ __all__ = [
     "McpToolsRead",
     "McpUpdateTaskArgs",
     "PushTaskRequest",
+    "TelegramCommandResult",
+    "TelegramWebhookPayload",
     "WebhookPayload",
 ]

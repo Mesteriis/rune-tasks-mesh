@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from apps.integrations.domain import IntegrationAdapter
+from apps.integrations.infrastructure.telegram import TelegramIntegrationAdapter
 from apps.tasks.domain import ExternalProvider
 
 
@@ -16,8 +17,9 @@ class InMemoryIntegrationAdapterRegistry:
         return self.adapters.get(provider)
 
 
-default_integration_registry = InMemoryIntegrationAdapterRegistry()
+default_integration_registry = InMemoryIntegrationAdapterRegistry(
+    adapters={ExternalProvider.TELEGRAM: TelegramIntegrationAdapter()}
+)
 
 
 __all__ = ["InMemoryIntegrationAdapterRegistry", "default_integration_registry"]
-

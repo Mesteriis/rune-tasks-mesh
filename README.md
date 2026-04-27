@@ -24,6 +24,8 @@ FastAPI-served app container.
 - Provider pull orchestration and normalized external-update ingestion
 - MCP-style tool descriptors and call adapter for `create_task`,
   `update_task`, `move_task` and `sync_task`
+- Minimal Telegram command service for `/task create`, `/task list` and
+  `/task move`, backed by thread-to-task external links
 - Internal async event dispatcher
 - SSE stream at `/api/v1/events/stream`
 - FastAPI-served Vue workspace at `/`
