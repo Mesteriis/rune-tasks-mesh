@@ -30,6 +30,8 @@ async def run_backup(job_id: str | None = None) -> dict[str, object]:
             max_attempts=settings.broker.taskiq_max_retries,
         )
         await uow.commit()
+        if attempts == 0:
+            return {"status": "duplicate_ignored", "job_id": str(job_uuid)}
         repository = BackupRepository(session)
         orchestrator = BackupOrchestrator(
             command_service=BackupCommandService(
@@ -85,6 +87,8 @@ async def run_sync(group_id: str, since: str | None = None, job_id: str | None =
             max_attempts=settings.broker.taskiq_max_retries,
         )
         await uow.commit()
+        if attempts == 0:
+            return []
         service = _sync_service(uow, SyncRepository(session))
         try:
             runs = await service.run_group_sync(
@@ -123,6 +127,8 @@ async def retry_failed_sync(since: str | None = None, job_id: str | None = None)
             max_attempts=settings.broker.taskiq_max_retries,
         )
         await uow.commit()
+        if attempts == 0:
+            return []
         service = _sync_service(uow, SyncRepository(session))
         try:
             runs = await service.retry_failed_sync(since=since_dt)

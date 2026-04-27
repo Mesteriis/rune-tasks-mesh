@@ -8,6 +8,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.backup.infrastructure.tables import system_events_table
 from apps.tasks.contracts import TaskColumnCreate, TaskCreate, TaskMove, TaskUpdate
 from apps.tasks.domain import SyncPolicy, Task, TaskColumn, TaskStatus
 from apps.tasks.infrastructure.tables import task_columns_table, tasks_table
@@ -28,6 +29,7 @@ def _task_from_row(row: RowMapping) -> Task:
         created_at=cast(datetime, row["created_at"]),
         updated_at=cast(datetime, row["updated_at"]),
         sync_policy=SyncPolicy(cast(str, row["sync_policy"])),
+        entity_version=cast(int, row["entity_version"]),
     )
 
 
@@ -84,6 +86,7 @@ class TaskRepository(AsyncRepository):
                 tasks_table.c.created_at,
                 tasks_table.c.updated_at,
                 tasks_table.c.sync_policy,
+                tasks_table.c.entity_version,
             )
         )
         return _task_from_row(result.mappings().one())
@@ -118,6 +121,7 @@ class TaskRepository(AsyncRepository):
                 tasks_table.c.created_at,
                 tasks_table.c.updated_at,
                 tasks_table.c.sync_policy,
+                tasks_table.c.entity_version,
             )
         )
         row = result.mappings().one_or_none()
@@ -134,6 +138,17 @@ class TaskRepository(AsyncRepository):
             sync_policy=None,
         )
         return await self.update_task(task_id, update_command)
+
+    async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        await self.session.execute(
+            insert(system_events_table).values(
+                id=uuid4(),
+                event_type=event_type,
+                payload=payload,
+                occurred_at=_utcnow(),
+                entity_version=await next_entity_version(self.session),
+            )
+        )
 
     async def _first_column_id(self, project_id: UUID) -> UUID:
         result = await self.session.execute(

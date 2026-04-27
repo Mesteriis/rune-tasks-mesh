@@ -218,6 +218,14 @@ App-specific commands:
 - frontend tests: `cd src/frontend && make test`
 - frontend build: `cd src/frontend && make build`
 
+Recovery and determinism notes:
+- `SYSTEM__MODE=restore` starts the backend in restore mode and loads the latest
+  validated backup snapshot before serving traffic.
+- Event replay lives in the backup application layer and is used for
+  deterministic snapshot plus event-log validation.
+- Duplicate queue claims for completed or dead-lettered jobs are ignored by the
+  queue ledger.
+
 ## Typical Developer Workflow
 
 1. Read `README.md` and this document.

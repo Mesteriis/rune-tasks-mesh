@@ -32,6 +32,7 @@ class TelegramThreadRepository(AsyncRepository):
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
                 sync_policy=SyncPolicy(row["sync_policy"]),
+                entity_version=row["entity_version"],
             )
             for row in result.mappings()
         )

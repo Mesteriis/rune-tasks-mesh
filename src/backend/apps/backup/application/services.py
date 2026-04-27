@@ -28,7 +28,7 @@ class BackupCommandService:
         await self.uow.commit()
         metadata = _snapshot_metadata(snapshot)
         files = _snapshot_files(snapshot)
-        content_hash = _hash_files(files)
+        content_hash = _hash_snapshot_content(snapshot)
         snapshot_id = UUID(str(metadata["snapshot_id"]))
         snapshot_created_at = datetime.fromisoformat(str(metadata["created_at"]))
         snapshot_version = int(str(metadata["snapshot_version"]))
@@ -138,6 +138,7 @@ def _snapshot_files(snapshot: dict[str, object]) -> dict[str, str]:
     metadata = _snapshot_metadata(snapshot)
     file_metadata = {
         "snapshot_id": metadata["snapshot_id"],
+        "timestamp": metadata["timestamp"],
         "created_at": metadata["created_at"],
         "version": int(str(metadata["version"])),
         "snapshot_version": int(str(metadata["snapshot_version"])),
@@ -170,8 +171,26 @@ def _hash_files(files: dict[str, str]) -> str:
     return digest.hexdigest()
 
 
+def _hash_snapshot_content(snapshot: dict[str, object]) -> str:
+    content = {
+        "groups": snapshot["groups"],
+        "projects": snapshot["projects"],
+        "columns": snapshot["columns"],
+        "tasks": snapshot["tasks"],
+        "relations": snapshot["relations"],
+        "events": [
+            event
+            for event in cast(list[dict[str, object]], snapshot["events"])
+            if not str(event.get("event_type", "")).startswith("backup_")
+        ],
+    }
+    return sha256(json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def _snapshot_metadata(snapshot: dict[str, object]) -> dict[str, object]:
-    return dict(cast(dict[str, object], snapshot["metadata"]))
+    metadata = dict(cast(dict[str, object], snapshot["metadata"]))
+    metadata.setdefault("timestamp", metadata["created_at"])
+    return metadata
 
 
 def _duration_ms(started_perf: float) -> int:

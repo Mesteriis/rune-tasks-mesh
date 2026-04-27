@@ -105,8 +105,18 @@ class IntegrationCommandService:
             return ExternalUpdateReceipt(provider=provider, external_id=None, task_id=None, accepted=False)
 
         link = await self.repository.record_external_update(external_task, sync_state=SyncState.OK)
-        await self.uow.commit()
         task_id = link.task_id if link is not None else external_task.task_id
+        await self.repository.record_event(
+            event_type="external_update_received",
+            payload={
+                "provider": external_task.provider.value,
+                "external_id": external_task.external_id,
+                "external_url": external_task.external_url,
+                "updated_at": external_task.updated_at.isoformat(),
+                "task_id": str(task_id) if task_id is not None else None,
+            },
+        )
+        await self.uow.commit()
         await self.event_publisher.publish_external_update(external_task, task_id=task_id)
         return ExternalUpdateReceipt(
             provider=external_task.provider,
@@ -132,6 +142,16 @@ class IntegrationCommandService:
                     "group_id": str(policy.group_id),
                     "provider": provider.value,
                     "reason": "local_group_does_not_use_external_adapters",
+                }
+            )
+        if policy.provider != provider.value:
+            raise ValidationFailedError(
+                details={
+                    "task_id": str(task_id),
+                    "group_id": str(policy.group_id),
+                    "provider": provider.value,
+                    "group_provider": policy.provider,
+                    "reason": "provider_does_not_match_integration_group",
                 }
             )
         self._adapter_for(provider)

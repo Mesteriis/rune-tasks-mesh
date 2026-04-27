@@ -2,7 +2,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from core.db import AsyncRepository
-from sqlalchemy import insert, select, update
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.system.infrastructure.tables import queue_jobs_table
@@ -10,6 +11,10 @@ from apps.system.infrastructure.tables import queue_jobs_table
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def should_skip_claimed_job(status: str) -> bool:
+    return status in {"completed", "dead_letter"}
 
 
 class QueueJobRepository(AsyncRepository):
@@ -27,8 +32,9 @@ class QueueJobRepository(AsyncRepository):
     ) -> UUID:
         job_id = job_id or uuid4()
         now = _utcnow()
-        await self.session.execute(
-            insert(queue_jobs_table).values(
+        statement = (
+            insert(queue_jobs_table)
+            .values(
                 id=job_id,
                 queue_name=queue_name,
                 job_type=job_type,
@@ -42,7 +48,9 @@ class QueueJobRepository(AsyncRepository):
                 next_retry_at=None,
                 completed_at=None,
             )
+            .on_conflict_do_nothing(index_elements=[queue_jobs_table.c.id])
         )
+        await self.session.execute(statement)
         return job_id
 
     async def mark_running(
@@ -55,11 +63,13 @@ class QueueJobRepository(AsyncRepository):
         max_attempts: int,
     ) -> int:
         row = await self.session.execute(
-            select(queue_jobs_table.c.attempts).where(queue_jobs_table.c.id == job_id).with_for_update()
+            select(queue_jobs_table.c.attempts, queue_jobs_table.c.status)
+            .where(queue_jobs_table.c.id == job_id)
+            .with_for_update()
         )
-        attempts = row.scalar_one_or_none()
+        existing = row.one_or_none()
         now = _utcnow()
-        if attempts is None:
+        if existing is None:
             await self.create_queued(
                 job_id=job_id,
                 queue_name=queue_name,
@@ -68,6 +78,10 @@ class QueueJobRepository(AsyncRepository):
                 max_attempts=max_attempts,
             )
             attempts = 0
+        else:
+            attempts = existing.attempts
+            if should_skip_claimed_job(existing.status):
+                return 0
         attempts += 1
         await self.session.execute(
             update(queue_jobs_table)
@@ -104,4 +118,4 @@ class QueueJobRepository(AsyncRepository):
         return status
 
 
-__all__ = ["QueueJobRepository"]
+__all__ = ["QueueJobRepository", "should_skip_claimed_job"]

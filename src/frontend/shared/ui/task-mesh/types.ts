@@ -10,13 +10,17 @@ export interface TaskMeshProjectView {
   id: string;
   group_id: string;
   name: string;
+  external_id: string | null;
+  sync_enabled: boolean;
 }
 
 export interface TaskMeshProjectGroupView {
   id: string;
   name: string;
+  provider: string | null;
   type: TaskMeshGroupType;
   sync_enabled: boolean;
+  config: Record<string, unknown>;
   projects: readonly TaskMeshProjectView[];
 }
 
@@ -41,6 +45,7 @@ export interface TaskMeshTaskView {
   created_at: string;
   updated_at: string;
   sync_policy: TaskMeshSyncPolicy;
+  entity_version: number;
   external_links: readonly TaskMeshExternalLinkView[];
 }
 

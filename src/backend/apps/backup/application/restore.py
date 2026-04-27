@@ -63,9 +63,15 @@ def _normalize_snapshot(raw_snapshot: Mapping[str, object]) -> dict[str, object]
 
 def _metadata(payload: Mapping[str, object]) -> dict[str, object]:
     try:
+        timestamp = payload.get("timestamp")
+        created_at = payload.get("created_at")
+        if timestamp is None and created_at is None:
+            raise KeyError("timestamp")
+        canonical_timestamp = str(timestamp if timestamp is not None else created_at)
         metadata = {
             "snapshot_id": str(payload["snapshot_id"]),
-            "created_at": str(payload["created_at"]),
+            "timestamp": canonical_timestamp,
+            "created_at": str(created_at if created_at is not None else timestamp),
             "version": int(cast(int, payload["version"])),
             "snapshot_version": int(cast(int, payload["snapshot_version"])),
         }
@@ -74,6 +80,9 @@ def _metadata(payload: Mapping[str, object]) -> dict[str, object]:
         raise SnapshotValidationError(msg) from exc
     if metadata["version"] != BACKUP_SCHEMA_VERSION:
         msg = f"unsupported backup schema version: {metadata['version']}"
+        raise SnapshotValidationError(msg)
+    if metadata["timestamp"] != metadata["created_at"]:
+        msg = "snapshot timestamp does not match created_at"
         raise SnapshotValidationError(msg)
     return metadata
 
@@ -84,10 +93,27 @@ def _validate_snapshot(snapshot: Mapping[str, object]) -> None:
     columns = _rows_by_id(snapshot, "columns")
     tasks = _rows_by_id(snapshot, "tasks")
 
+    for group in groups.values():
+        group_type = group.get("group_type")
+        provider = group.get("provider")
+        sync_enabled = group.get("sync_enabled")
+        if group_type == "local" and (provider is not None or sync_enabled is True):
+            msg = f"local group {group.get('id')} cannot declare provider or sync"
+            raise SnapshotValidationError(msg)
+        if group_type == "external" and provider is None:
+            msg = f"external group {group.get('id')} is missing provider"
+            raise SnapshotValidationError(msg)
+        if not isinstance(group.get("config", {}), Mapping):
+            msg = f"group {group.get('id')} config must be an object"
+            raise SnapshotValidationError(msg)
+
     for project in projects.values():
         group_id = project.get("group_id")
         if group_id not in groups:
             msg = f"orphan project {project.get('id')} references missing group {group_id}"
+            raise SnapshotValidationError(msg)
+        if project.get("sync_enabled") is True and project.get("external_id") is None:
+            msg = f"synced project {project.get('id')} is missing external id"
             raise SnapshotValidationError(msg)
 
     for column in columns.values():
@@ -120,6 +146,9 @@ def _rows_by_id(snapshot: Mapping[str, object], name: str) -> dict[object, Mappi
         row_id = row.get("id")
         if row_id is None:
             msg = f"snapshot {name} row is missing id"
+            raise SnapshotValidationError(msg)
+        if row_id in indexed:
+            msg = f"snapshot {name} contains duplicate id {row_id}"
             raise SnapshotValidationError(msg)
         indexed[row_id] = row
     return indexed

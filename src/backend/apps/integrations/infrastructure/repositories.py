@@ -9,6 +9,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.backup.infrastructure.tables import system_events_table
 from apps.integrations.domain import ExternalRef, ExternalTask
 from apps.projects.domain import ProjectGroupType
 from apps.projects.infrastructure.tables import project_groups_table, projects_table
@@ -31,6 +32,7 @@ def _task_from_row(row: RowMapping) -> Task:
         created_at=cast(datetime, row["created_at"]),
         updated_at=cast(datetime, row["updated_at"]),
         sync_policy=SyncPolicy(cast(str, row["sync_policy"])),
+        entity_version=cast(int, row["entity_version"]),
     )
 
 
@@ -62,6 +64,7 @@ class IntegrationRepository(AsyncRepository):
         result = await self.session.execute(
             select(
                 project_groups_table.c.id.label("group_id"),
+                project_groups_table.c.provider,
                 project_groups_table.c.group_type,
                 project_groups_table.c.sync_enabled,
             )
@@ -79,6 +82,7 @@ class IntegrationRepository(AsyncRepository):
             return None
         return IntegrationGroupPolicy(
             group_id=row["group_id"],
+            provider=row["provider"],
             type=ProjectGroupType(row["group_type"]),
             sync_enabled=row["sync_enabled"],
         )
@@ -189,10 +193,22 @@ class IntegrationRepository(AsyncRepository):
         )
         return _external_link_from_row(result.mappings().one())
 
+    async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        await self.session.execute(
+            insert(system_events_table).values(
+                id=uuid4(),
+                event_type=event_type,
+                payload=payload,
+                occurred_at=_utcnow(),
+                entity_version=await next_entity_version(self.session),
+            )
+        )
+
 
 @dataclass(slots=True, frozen=True)
 class IntegrationGroupPolicy:
     group_id: UUID
+    provider: str | None
     type: ProjectGroupType
     sync_enabled: bool
 

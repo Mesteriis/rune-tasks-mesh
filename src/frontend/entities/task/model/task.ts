@@ -24,6 +24,7 @@ export interface TaskRead {
   created_at: string;
   updated_at: string;
   sync_policy: SyncPolicy;
+  entity_version: number;
   external_links: readonly ExternalLinkRead[];
 }
 

@@ -27,9 +27,19 @@ function mockTaskMeshResponses() {
           {
             id: "group-1",
             name: "Runa Mesh",
+            provider: null,
             type: "local",
             sync_enabled: false,
-            projects: [{ id: "project-1", group_id: "group-1", name: "Integration Control" }],
+            config: {},
+            projects: [
+              {
+                id: "project-1",
+                group_id: "group-1",
+                name: "Integration Control",
+                external_id: null,
+                sync_enabled: false,
+              },
+            ],
           },
         ],
       }))
@@ -53,6 +63,7 @@ function mockTaskMeshResponses() {
                 created_at: "2026-04-27T10:00:00Z",
                 updated_at: "2026-04-27T10:00:00Z",
                 sync_policy: "manual",
+                entity_version: 1,
                 external_links: [],
               },
             ],

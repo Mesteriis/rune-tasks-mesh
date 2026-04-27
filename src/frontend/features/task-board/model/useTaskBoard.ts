@@ -363,6 +363,7 @@ function buildOptimisticTask(projectId: string, columnId: string, title: string,
     created_at: now,
     updated_at: now,
     sync_policy: "manual",
+    entity_version: 0,
     external_links: [],
   };
 }

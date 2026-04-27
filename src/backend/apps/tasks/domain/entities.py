@@ -52,6 +52,7 @@ class Task:
     created_at: datetime
     updated_at: datetime
     sync_policy: SyncPolicy
+    entity_version: int
 
 
 @dataclass(slots=True, frozen=True)

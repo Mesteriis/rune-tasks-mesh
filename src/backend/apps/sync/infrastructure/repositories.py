@@ -8,6 +8,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.backup.infrastructure.tables import system_events_table
 from apps.integrations.domain import ExternalTask
 from apps.projects.domain import ProjectGroupType
 from apps.projects.infrastructure.tables import project_groups_table, projects_table
@@ -31,6 +32,7 @@ def _task_from_row(row: RowMapping) -> Task:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         sync_policy=SyncPolicy(row["sync_policy"]),
+        entity_version=row["entity_version"],
     )
 
 
@@ -72,6 +74,7 @@ class SyncRepository(AsyncRepository):
         result = await self.session.execute(
             select(
                 project_groups_table.c.id.label("group_id"),
+                project_groups_table.c.provider,
                 project_groups_table.c.group_type,
                 project_groups_table.c.sync_enabled,
             )
@@ -89,13 +92,19 @@ class SyncRepository(AsyncRepository):
             return None
         return SyncGroupPolicy(
             group_id=row["group_id"],
+            provider=row["provider"],
             type=ProjectGroupType(row["group_type"]),
             sync_enabled=row["sync_enabled"],
         )
 
     async def get_group_policy(self, group_id: UUID) -> "SyncGroupPolicy | None":
         result = await self.session.execute(
-            select(project_groups_table.c.id, project_groups_table.c.group_type, project_groups_table.c.sync_enabled)
+            select(
+                project_groups_table.c.id,
+                project_groups_table.c.provider,
+                project_groups_table.c.group_type,
+                project_groups_table.c.sync_enabled,
+            )
             .where(project_groups_table.c.id == group_id)
             .limit(1)
         )
@@ -104,23 +113,23 @@ class SyncRepository(AsyncRepository):
             return None
         return SyncGroupPolicy(
             group_id=row["id"],
+            provider=row["provider"],
             type=ProjectGroupType(row["group_type"]),
             sync_enabled=row["sync_enabled"],
         )
 
     async def list_group_providers(self, group_id: UUID) -> tuple[ExternalProvider, ...]:
         result = await self.session.execute(
-            select(external_links_table.c.provider)
-            .select_from(
-                external_links_table.join(tasks_table, external_links_table.c.task_id == tasks_table.c.id)
-                .join(projects_table, tasks_table.c.project_id == projects_table.c.id)
-                .join(project_groups_table, projects_table.c.group_id == project_groups_table.c.id)
+            select(project_groups_table.c.provider)
+            .where(
+                project_groups_table.c.id == group_id,
+                project_groups_table.c.group_type == ProjectGroupType.EXTERNAL.value,
+                project_groups_table.c.sync_enabled.is_(True),
             )
-            .where(project_groups_table.c.id == group_id)
-            .distinct()
-            .order_by(external_links_table.c.provider)
+            .limit(1)
         )
-        return tuple(ExternalProvider(row[0]) for row in result.all())
+        provider = result.scalar_one_or_none()
+        return (ExternalProvider(provider),) if provider is not None else ()
 
     async def list_sync_enabled_group_ids(self) -> tuple[UUID, ...]:
         result = await self.session.execute(
@@ -187,6 +196,17 @@ class SyncRepository(AsyncRepository):
             )
         )
 
+    async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        await self.session.execute(
+            insert(system_events_table).values(
+                id=uuid4(),
+                event_type=event_type,
+                payload=payload,
+                occurred_at=_utcnow(),
+                entity_version=await next_entity_version(self.session),
+            )
+        )
+
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         values: dict[str, object] = {
             "title": external_task.title,
@@ -211,6 +231,7 @@ class SyncRepository(AsyncRepository):
                 tasks_table.c.created_at,
                 tasks_table.c.updated_at,
                 tasks_table.c.sync_policy,
+                tasks_table.c.entity_version,
             )
         )
         return _task_from_row(result.mappings().one())
@@ -249,6 +270,7 @@ class SyncRepository(AsyncRepository):
 @dataclass(slots=True, frozen=True)
 class SyncGroupPolicy:
     group_id: UUID
+    provider: str | None
     type: ProjectGroupType
     sync_enabled: bool
 

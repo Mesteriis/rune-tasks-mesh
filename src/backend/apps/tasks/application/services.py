@@ -5,7 +5,7 @@ from uuid import UUID
 from core.db import BaseAsyncUnitOfWork
 
 from apps.tasks.contracts import TaskColumnCreate, TaskColumnRead, TaskCreate, TaskMove, TaskRead, TaskUpdate
-from apps.tasks.domain import TaskEvent, TaskEventPublisher
+from apps.tasks.domain import Task, TaskEvent, TaskEventPublisher
 from apps.tasks.infrastructure.repositories import TaskRepository
 
 
@@ -22,6 +22,8 @@ class TaskCommandService:
 
     async def create_task(self, command: TaskCreate) -> TaskRead:
         task = await self.repository.create_task(command)
+        event_payload = _task_event_payload(task)
+        await self.repository.record_event(event_type="task_created", payload=event_payload)
         await self.uow.commit()
         await self.event_publisher.publish(
             TaskEvent(
@@ -29,23 +31,15 @@ class TaskCommandService:
                 task_id=task.id,
                 project_id=task.project_id,
                 occurred_at=datetime.now(UTC),
-                payload={"title": task.title, "column_id": str(task.column_id)},
+                payload=event_payload,
             )
         )
-        return TaskRead(
-            id=task.id,
-            project_id=task.project_id,
-            title=task.title,
-            description=task.description,
-            status=task.status,
-            column_id=task.column_id,
-            created_at=task.created_at,
-            updated_at=task.updated_at,
-            sync_policy=task.sync_policy,
-        )
+        return _task_read(task)
 
     async def update_task(self, task_id: UUID, command: TaskUpdate) -> TaskRead:
         task = await self.repository.update_task(task_id, command)
+        event_payload = _task_event_payload(task)
+        await self.repository.record_event(event_type="task_updated", payload=event_payload)
         await self.uow.commit()
         await self.event_publisher.publish(
             TaskEvent(
@@ -53,23 +47,15 @@ class TaskCommandService:
                 task_id=task.id,
                 project_id=task.project_id,
                 occurred_at=datetime.now(UTC),
-                payload={"updated_at": task.updated_at.isoformat()},
+                payload=event_payload,
             )
         )
-        return TaskRead(
-            id=task.id,
-            project_id=task.project_id,
-            title=task.title,
-            description=task.description,
-            status=task.status,
-            column_id=task.column_id,
-            created_at=task.created_at,
-            updated_at=task.updated_at,
-            sync_policy=task.sync_policy,
-        )
+        return _task_read(task)
 
     async def move_task(self, task_id: UUID, command: TaskMove) -> TaskRead:
         task = await self.repository.move_task(task_id, command)
+        event_payload = _task_event_payload(task)
+        await self.repository.record_event(event_type="task_moved", payload=event_payload)
         await self.uow.commit()
         await self.event_publisher.publish(
             TaskEvent(
@@ -77,20 +63,40 @@ class TaskCommandService:
                 task_id=task.id,
                 project_id=task.project_id,
                 occurred_at=datetime.now(UTC),
-                payload={"column_id": str(task.column_id), "status": task.status.value},
+                payload=event_payload,
             )
         )
-        return TaskRead(
-            id=task.id,
-            project_id=task.project_id,
-            title=task.title,
-            description=task.description,
-            status=task.status,
-            column_id=task.column_id,
-            created_at=task.created_at,
-            updated_at=task.updated_at,
-            sync_policy=task.sync_policy,
-        )
+        return _task_read(task)
+
+
+def _task_read(task: Task) -> TaskRead:
+    return TaskRead(
+        id=task.id,
+        project_id=task.project_id,
+        title=task.title,
+        description=task.description,
+        status=task.status,
+        column_id=task.column_id,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+        sync_policy=task.sync_policy,
+        entity_version=task.entity_version,
+    )
+
+
+def _task_event_payload(task: Task) -> dict[str, object]:
+    return {
+        "task_id": str(task.id),
+        "project_id": str(task.project_id),
+        "title": task.title,
+        "description": task.description,
+        "status": task.status.value,
+        "column_id": str(task.column_id),
+        "created_at": task.created_at.isoformat(),
+        "updated_at": task.updated_at.isoformat(),
+        "sync_policy": task.sync_policy.value,
+        "entity_version": task.entity_version,
+    }
 
 
 __all__ = ["TaskCommandService"]

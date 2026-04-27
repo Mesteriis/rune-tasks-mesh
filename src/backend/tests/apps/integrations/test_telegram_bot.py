@@ -71,6 +71,7 @@ def _task_read() -> TaskRead:
         created_at=now,
         updated_at=now,
         sync_policy=SyncPolicy.MANUAL,
+        entity_version=1,
     )
 
 

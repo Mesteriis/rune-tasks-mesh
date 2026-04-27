@@ -20,6 +20,7 @@ class _FakeTaskRepository:
     def __init__(self, task: Task, column: TaskColumn) -> None:
         self.task = task
         self.column = column
+        self.events: list[dict[str, object]] = []
 
     async def create_column(self, command: TaskColumnCreate) -> TaskColumn:
         return TaskColumn(id=self.column.id, project_id=command.project_id, name=command.name, order=command.order)
@@ -35,6 +36,7 @@ class _FakeTaskRepository:
             created_at=self.task.created_at,
             updated_at=self.task.updated_at,
             sync_policy=command.sync_policy,
+            entity_version=self.task.entity_version,
         )
 
     async def update_task(self, _task_id: object, command: TaskUpdate) -> Task:
@@ -48,6 +50,7 @@ class _FakeTaskRepository:
             created_at=self.task.created_at,
             updated_at=datetime.now(UTC),
             sync_policy=command.sync_policy or self.task.sync_policy,
+            entity_version=self.task.entity_version + 1,
         )
 
     async def move_task(self, _task_id: object, command: TaskMove) -> Task:
@@ -61,7 +64,11 @@ class _FakeTaskRepository:
             created_at=self.task.created_at,
             updated_at=datetime.now(UTC),
             sync_policy=self.task.sync_policy,
+            entity_version=self.task.entity_version + 1,
         )
+
+    async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        self.events.append({"event_type": event_type, "payload": payload})
 
 
 class _CapturePublisher:
@@ -84,6 +91,7 @@ def _task_fixture() -> Task:
         created_at=now,
         updated_at=now,
         sync_policy=SyncPolicy.MANUAL,
+        entity_version=1,
     )
 
 
@@ -112,6 +120,7 @@ def test_task_command_service_creates_task_and_publishes_event_after_commit() ->
     assert created.sync_policy == SyncPolicy.MANUAL
     assert uow.commit_calls == 1
     assert [event.name for event in publisher.events] == ["task_created"]
+    assert publisher.events[0].payload["entity_version"] == 1
 
 
 def test_task_command_service_moves_task_and_emits_task_moved() -> None:
@@ -131,4 +140,6 @@ def test_task_command_service_moves_task_and_emits_task_moved() -> None:
     assert moved.status == TaskStatus.IN_PROGRESS
     assert uow.commit_calls == 1
     assert publisher.events[0].name == "task_moved"
-    assert publisher.events[0].payload == {"column_id": str(target_column_id), "status": "in_progress"}
+    assert publisher.events[0].payload["column_id"] == str(target_column_id)
+    assert publisher.events[0].payload["status"] == "in_progress"
+    assert publisher.events[0].payload["entity_version"] == 2

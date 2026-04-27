@@ -50,4 +50,31 @@ class RestoreResultRead(BaseModel):
     restored_events: int
 
 
-__all__ = ["BackupJobEnqueueRead", "BackupRunRead", "BackupStatusRead", "RestoreResultRead"]
+class ReplayTaskRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    title: str
+    description: str
+    status: str
+    column_id: UUID
+    sync_policy: str
+    entity_version: int
+    updated_at: datetime
+
+
+class ReplayResultRead(BaseModel):
+    applied_events: int
+    skipped_events: int
+    tasks_count: int
+    state_hash: str
+    tasks: tuple[ReplayTaskRead, ...]
+
+
+__all__ = [
+    "BackupJobEnqueueRead",
+    "BackupRunRead",
+    "BackupStatusRead",
+    "ReplayResultRead",
+    "ReplayTaskRead",
+    "RestoreResultRead",
+]

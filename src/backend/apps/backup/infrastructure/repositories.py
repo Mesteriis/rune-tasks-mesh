@@ -68,6 +68,7 @@ class BackupRepository(AsyncRepository):
             "version": BACKUP_SCHEMA_VERSION,
             "metadata": {
                 "snapshot_id": str(snapshot_id),
+                "timestamp": created_at.isoformat(),
                 "created_at": created_at.isoformat(),
                 "version": BACKUP_SCHEMA_VERSION,
                 "snapshot_version": snapshot_version,
@@ -205,9 +206,9 @@ class BackupRepository(AsyncRepository):
         await self.session.execute(delete(system_events_table))
 
         if groups:
-            await self.session.execute(insert(project_groups_table), [_restore_mapping(row) for row in groups])
+            await self.session.execute(insert(project_groups_table), [_restore_group_mapping(row) for row in groups])
         if projects:
-            await self.session.execute(insert(projects_table), [_restore_mapping(row) for row in projects])
+            await self.session.execute(insert(projects_table), [_restore_project_mapping(row) for row in projects])
         if columns:
             await self.session.execute(insert(task_columns_table), [_restore_mapping(row) for row in columns])
         if tasks:
@@ -271,6 +272,20 @@ def _restore_mapping(row: Mapping[str, object]) -> dict[str, object]:
             restored[key] = UUID(value)
         else:
             restored[key] = value
+    return restored
+
+
+def _restore_group_mapping(row: Mapping[str, object]) -> dict[str, object]:
+    restored = _restore_mapping(row)
+    restored.setdefault("provider", None)
+    restored.setdefault("config", {})
+    return restored
+
+
+def _restore_project_mapping(row: Mapping[str, object]) -> dict[str, object]:
+    restored = _restore_mapping(row)
+    restored.setdefault("external_id", None)
+    restored.setdefault("sync_enabled", False)
     return restored
 
 

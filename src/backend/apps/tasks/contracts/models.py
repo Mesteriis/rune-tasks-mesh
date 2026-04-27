@@ -59,6 +59,7 @@ class TaskRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     sync_policy: SyncPolicy
+    entity_version: int
     external_links: tuple[ExternalLinkRead, ...] = ()
 
 

@@ -18,6 +18,9 @@ class SyncEventPublisher(Protocol):
     async def publish_sync_result(self, result: SyncResultRead) -> None:
         """Publish a sync merge result to the realtime bus."""
 
+    async def publish_sync_completed(self, result: SyncRunRead) -> None:
+        """Publish a completed provider sync run to the realtime bus."""
+
 
 @dataclass(slots=True)
 class SyncCommandService:
@@ -34,6 +37,8 @@ class SyncCommandService:
         strategy: SyncConflictStrategy = SyncConflictStrategy.LAST_WRITE_WINS,
     ) -> SyncResultRead:
         result = await self._merge_external_update(_external_task_from_payload(payload), strategy=strategy)
+        if result.conflict:
+            await self.repository.record_event(event_type="conflict_detected", payload=result.model_dump(mode="json"))
         await self.uow.commit()
         await self.event_publisher.publish_sync_result(result)
         return result
@@ -72,6 +77,23 @@ class SyncCommandService:
                 completed_at=datetime.now(UTC),
                 error=None,
             )
+            run_read = SyncRunRead(
+                provider=provider,
+                since=since,
+                strategy=strategy,
+                processed=len(results),
+                applied=sum(1 for result in results if result.action == SyncMergeAction.APPLY_EXTERNAL),
+                kept_local=sum(1 for result in results if result.action == SyncMergeAction.KEEP_LOCAL),
+                conflicts=sum(1 for result in results if result.conflict),
+                missing_links=sum(1 for result in results if result.reason == "external_link_not_found"),
+                results=results,
+            )
+            await self.repository.record_event(event_type="sync_completed", payload=run_read.model_dump(mode="json"))
+            for conflict in (result for result in results if result.conflict):
+                await self.repository.record_event(
+                    event_type="conflict_detected",
+                    payload=conflict.model_dump(mode="json"),
+                )
         except Exception as exc:
             await self.uow.rollback()
             await self.repository.record_sync_run(
@@ -91,18 +113,9 @@ class SyncCommandService:
         await self.uow.commit()
         for result in results:
             await self.event_publisher.publish_sync_result(result)
+        await self.event_publisher.publish_sync_completed(run_read)
 
-        return SyncRunRead(
-            provider=provider,
-            since=since,
-            strategy=strategy,
-            processed=len(results),
-            applied=sum(1 for result in results if result.action == SyncMergeAction.APPLY_EXTERNAL),
-            kept_local=sum(1 for result in results if result.action == SyncMergeAction.KEEP_LOCAL),
-            conflicts=sum(1 for result in results if result.conflict),
-            missing_links=sum(1 for result in results if result.reason == "external_link_not_found"),
-            results=results,
-        )
+        return run_read
 
     async def run_group_sync(
         self,
@@ -199,6 +212,17 @@ class SyncCommandService:
             external_task=external_task,
             strategy=strategy,
         )
+        if decision.action == SyncMergeAction.NOOP and decision.reason == "external_not_newer_than_last_sync":
+            return SyncResultRead(
+                provider=link.provider,
+                external_id=link.external_id,
+                task_id=link.task_id,
+                action=decision.action,
+                sync_state=link.sync_state,
+                conflict=decision.conflict,
+                reason=decision.reason,
+            )
+
         if decision.action == SyncMergeAction.APPLY_EXTERNAL:
             task = await self.repository.apply_external_task(task=task, external_task=external_task)
 

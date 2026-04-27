@@ -49,6 +49,7 @@ class TaskQueryService(AsyncQueryService):
                     created_at=row["created_at"],
                     updated_at=row["updated_at"],
                     sync_policy=SyncPolicy(row["sync_policy"]),
+                    entity_version=row["entity_version"],
                     external_links=tuple(links_by_task[row["id"]]),
                 )
             )
@@ -81,6 +82,7 @@ class TaskQueryService(AsyncQueryService):
             created_at=row["created_at"],
             updated_at=row["updated_at"],
             sync_policy=SyncPolicy(row["sync_policy"]),
+            entity_version=row["entity_version"],
             external_links=tuple(links_by_task[task_id]),
         )
 

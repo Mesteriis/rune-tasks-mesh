@@ -132,6 +132,11 @@ When restore mode is enabled, startup clones or opens the configured backup
 repository, loads the newest snapshot, validates group/project/column/task/link
 integrity, restores the database and records a `restore_completed` event.
 
+Event replay is available inside the backup application layer for deterministic
+snapshot plus event-log validation. Task events carry full task state and
+`entity_version`, while replay applies only version-advancing events and rejects
+orphan project or column references.
+
 Manual development still uses the template tooling:
 
 ```bash
@@ -180,6 +185,9 @@ docker build -f docker/Dockerfile --target backend .
   git-backed recovery snapshots
 - Observability/restore slice: snapshot isolation metadata, restore validation,
   system status/health/metrics APIs and TaskQ dead-letter tracking
+- Determinism slice: strict integration group/project sync metadata, persistent
+  task/sync/integration events, deterministic event replay and duplicate queue
+  claim protection
 
 See the product ADRs under `docs/adr/product/` for the current architecture
 decisions.

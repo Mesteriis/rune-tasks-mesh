@@ -19,12 +19,16 @@ class _FakeUow:
 
 
 class _FakeRestoreRepository:
-    def __init__(self) -> None:
+    def __init__(self, *, fail_replace: bool = False) -> None:
         self.replaced_snapshot: dict[str, object] | None = None
         self.events: list[tuple[str, dict[str, object]]] = []
         self.rebuilt_indexes = False
+        self.fail_replace = fail_replace
 
     async def replace_from_snapshot(self, snapshot: dict[str, object]) -> None:
+        if self.fail_replace:
+            msg = "restore interrupted"
+            raise RuntimeError(msg)
         self.replaced_snapshot = snapshot
 
     async def rebuild_indexes(self) -> None:
@@ -81,6 +85,23 @@ def test_restore_rejects_orphan_tasks_before_replacing_database() -> None:
     assert repository.events[0][0] == "restore_failed"
 
 
+def test_restore_rolls_back_and_records_failure_when_restore_is_interrupted() -> None:
+    repository = _FakeRestoreRepository(fail_replace=True)
+    uow = _FakeUow()
+    service = BackupRestoreService(
+        uow=cast(Any, uow),
+        repository=cast(Any, repository),
+        storage_adapter=cast(Any, _FakeStorageAdapter(_raw_snapshot())),
+    )
+
+    with pytest.raises(RuntimeError, match="restore interrupted"):
+        run_async(service.restore_latest_snapshot())
+
+    assert uow.rollback_calls == 1
+    assert repository.rebuilt_indexes is False
+    assert repository.events[0][0] == "restore_failed"
+
+
 def _raw_snapshot() -> dict[str, object]:
     group_id = uuid4()
     project_id = uuid4()
@@ -89,6 +110,7 @@ def _raw_snapshot() -> dict[str, object]:
     snapshot_id = str(uuid4())
     metadata = {
         "snapshot_id": snapshot_id,
+        "timestamp": "2026-04-27T10:00:00+00:00",
         "created_at": "2026-04-27T10:00:00+00:00",
         "version": 1,
         "snapshot_version": 8,
@@ -102,8 +124,10 @@ def _raw_snapshot() -> dict[str, object]:
                 {
                     "id": str(group_id),
                     "name": "Local Mesh",
+                    "provider": None,
                     "group_type": "local",
                     "sync_enabled": False,
+                    "config": {},
                     "entity_version": 2,
                 }
             ],
@@ -115,6 +139,8 @@ def _raw_snapshot() -> dict[str, object]:
                     "id": str(project_id),
                     "group_id": str(group_id),
                     "name": "Runtime",
+                    "external_id": None,
+                    "sync_enabled": False,
                     "entity_version": 3,
                 }
             ],

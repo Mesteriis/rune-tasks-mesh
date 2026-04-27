@@ -86,5 +86,6 @@ make recovery dependent on systems Runa Task Mesh explicitly treats as mirrors.
 
 ## Follow-up work
 
-- [ ] add incremental JSONL exports and replay mode when event volume warrants it
+- [x] add deterministic event replay for snapshot plus event-log recovery
+- [ ] add incremental JSONL exports when event volume warrants it
 - [ ] expose per-provider isolation state once real external adapters are enabled

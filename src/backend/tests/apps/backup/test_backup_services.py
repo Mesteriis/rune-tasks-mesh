@@ -175,12 +175,30 @@ def _snapshot() -> dict[str, object]:
         "version": 1,
         "metadata": {
             "snapshot_id": str(uuid4()),
+            "timestamp": "2026-04-27T10:00:00+00:00",
             "created_at": "2026-04-27T10:00:00+00:00",
             "version": 1,
             "snapshot_version": 7,
         },
-        "groups": [{"id": "group-1", "name": "Local Mesh", "group_type": "local", "sync_enabled": False}],
-        "projects": [{"id": "project-1", "group_id": "group-1", "name": "Runtime"}],
+        "groups": [
+            {
+                "id": "group-1",
+                "name": "Local Mesh",
+                "provider": None,
+                "group_type": "local",
+                "sync_enabled": False,
+                "config": {},
+            }
+        ],
+        "projects": [
+            {
+                "id": "project-1",
+                "group_id": "group-1",
+                "name": "Runtime",
+                "external_id": None,
+                "sync_enabled": False,
+            }
+        ],
         "columns": [{"id": "column-1", "project_id": "project-1", "name": "Signal", "column_order": 10}],
         "tasks": [{"id": "task-1", "project_id": "project-1", "title": "Back up events"}],
         "relations": [],

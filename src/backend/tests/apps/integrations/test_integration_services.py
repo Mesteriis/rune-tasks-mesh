@@ -35,11 +35,13 @@ class _FakeRepository:
         self.link = link
         self.group_policy = group_policy or IntegrationGroupPolicy(
             group_id=uuid4(),
+            provider=ExternalProvider.GITHUB.value,
             type=ProjectGroupType.EXTERNAL,
             sync_enabled=True,
         )
         self.upserted: list[ExternalRef] = []
         self.recorded: list[ExternalTask] = []
+        self.events: list[dict[str, object]] = []
 
     async def get_task(self, task_id: UUID) -> Task:
         assert task_id == self.task.id
@@ -99,6 +101,9 @@ class _FakeRepository:
         )
         return self.link
 
+    async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        self.events.append({"event_type": event_type, "payload": payload})
+
 
 class _FakeAdapter:
     provider = ExternalProvider.GITHUB
@@ -149,6 +154,7 @@ def _task_fixture() -> Task:
         created_at=now,
         updated_at=now,
         sync_policy=SyncPolicy.BIDIRECTIONAL,
+        entity_version=1,
     )
 
 
@@ -225,13 +231,22 @@ def test_integration_command_service_records_webhook_update_and_publishes_event(
     assert receipt.accepted is True
     assert receipt.task_id == task.id
     assert repository.recorded == [external_task]
+    assert repository.events[0]["event_type"] == "external_update_received"
     assert publisher.events == [(external_task, task.id)]
     assert uow.commit_calls == 1
 
 
 def test_integration_command_service_creates_manual_external_link() -> None:
     task = _task_fixture()
-    repository = _FakeRepository(task)
+    repository = _FakeRepository(
+        task,
+        group_policy=IntegrationGroupPolicy(
+            group_id=uuid4(),
+            provider=ExternalProvider.GITLAB.value,
+            type=ProjectGroupType.EXTERNAL,
+            sync_enabled=True,
+        ),
+    )
     uow = _FakeUow()
     service = IntegrationCommandService(
         uow=cast(Any, uow),
@@ -261,7 +276,12 @@ def test_integration_command_service_rejects_external_link_for_local_group() -> 
     task = _task_fixture()
     repository = _FakeRepository(
         task,
-        group_policy=IntegrationGroupPolicy(group_id=uuid4(), type=ProjectGroupType.LOCAL, sync_enabled=False),
+        group_policy=IntegrationGroupPolicy(
+            group_id=uuid4(),
+            provider=None,
+            type=ProjectGroupType.LOCAL,
+            sync_enabled=False,
+        ),
     )
     service = IntegrationCommandService(
         uow=cast(Any, _FakeUow()),
@@ -278,6 +298,29 @@ def test_integration_command_service_rejects_external_link_for_local_group() -> 
                     provider=ExternalProvider.GITHUB,
                     external_id="GH-1",
                     external_url="https://github.example/issues/1",
+                )
+            )
+        )
+
+
+def test_integration_command_service_rejects_provider_mismatch_for_external_group() -> None:
+    task = _task_fixture()
+    repository = _FakeRepository(task)
+    service = IntegrationCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITLAB: _FakeAdapter()}),
+        event_publisher=cast(Any, _CapturePublisher()),
+    )
+
+    with pytest.raises(ValidationFailedError):
+        run_async(
+            service.create_external_link(
+                ExternalLinkCreate(
+                    task_id=task.id,
+                    provider=ExternalProvider.GITLAB,
+                    external_id="GL-1",
+                    external_url="https://gitlab.example/issues/1",
                 )
             )
         )

@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+import pytest
 from apps.integrations.domain import ExternalRef, ExternalTask
 from apps.integrations.infrastructure import InMemoryIntegrationAdapterRegistry
 from apps.projects.domain import ProjectGroupType
@@ -39,12 +40,14 @@ class _FakeRepository:
         self.link = link
         self.group_policy = group_policy or SyncGroupPolicy(
             group_id=uuid4(),
+            provider=ExternalProvider.GITHUB.value,
             type=ProjectGroupType.EXTERNAL,
             sync_enabled=True,
         )
         self.applied: list[ExternalTask] = []
         self.link_states: list[SyncState] = []
         self.sync_runs: list[dict[str, object]] = []
+        self.events: list[dict[str, object]] = []
 
     async def get_link_by_external(self, provider: ExternalProvider, external_id: str) -> ExternalLink | None:
         if self.link is None:
@@ -112,6 +115,9 @@ class _FakeRepository:
             }
         )
 
+    async def record_event(self, *, event_type: str, payload: dict[str, object]) -> None:
+        self.events.append({"event_type": event_type, "payload": payload})
+
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         self.applied.append(external_task)
         updated = Task(
@@ -124,6 +130,7 @@ class _FakeRepository:
             created_at=task.created_at,
             updated_at=external_task.updated_at,
             sync_policy=task.sync_policy,
+            entity_version=task.entity_version + 1,
         )
         self.task = updated
         return updated
@@ -169,11 +176,20 @@ class _FakeAdapter:
         return None
 
 
+class _FailingAdapter(_FakeAdapter):
+    async def fetch_updates(self, _since: datetime) -> list[ExternalTask]:
+        msg = "sync worker interrupted"
+        raise RuntimeError(msg)
+
+
 class _CapturePublisher:
     def __init__(self) -> None:
         self.results: list[object] = []
 
     async def publish_sync_result(self, result: object) -> None:
+        self.results.append(result)
+
+    async def publish_sync_completed(self, result: object) -> None:
         self.results.append(result)
 
 
@@ -188,6 +204,7 @@ def _task_fixture(*, updated_at: datetime) -> Task:
         created_at=updated_at - timedelta(days=1),
         updated_at=updated_at,
         sync_policy=SyncPolicy.BIDIRECTIONAL,
+        entity_version=1,
     )
 
 
@@ -297,7 +314,12 @@ def test_sync_command_service_skips_local_group_external_update() -> None:
     repository = _FakeRepository(
         task,
         link,
-        group_policy=SyncGroupPolicy(group_id=uuid4(), type=ProjectGroupType.LOCAL, sync_enabled=False),
+        group_policy=SyncGroupPolicy(
+            group_id=uuid4(),
+            provider=None,
+            type=ProjectGroupType.LOCAL,
+            sync_enabled=False,
+        ),
     )
     publisher = _CapturePublisher()
     uow = _FakeUow()
@@ -336,9 +358,10 @@ def test_sync_command_service_skips_local_group_external_update() -> None:
 def test_sync_command_service_pull_counts_missing_external_links() -> None:
     now = datetime.now(UTC)
     external_task = _external_task_fixture(updated_at=now)
+    repository = _FakeRepository(task=None, link=None)
     service = SyncCommandService(
         uow=cast(Any, _FakeUow()),
-        repository=cast(Any, _FakeRepository(task=None, link=None)),
+        repository=cast(Any, repository),
         adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITHUB: _FakeAdapter([external_task])}),
         event_publisher=cast(Any, _CapturePublisher()),
         merge_policy=SyncMergePolicy(),
@@ -355,12 +378,72 @@ def test_sync_command_service_pull_counts_missing_external_links() -> None:
     assert run.processed == 1
     assert run.missing_links == 1
     assert run.results[0].sync_state == SyncState.ERROR
+    assert repository.events[0]["event_type"] == "sync_completed"
+
+
+def test_sync_command_service_records_failed_run_when_sync_process_is_interrupted() -> None:
+    now = datetime.now(UTC)
+    repository = _FakeRepository(task=None, link=None)
+    uow = _FakeUow()
+    service = SyncCommandService(
+        uow=cast(Any, uow),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITHUB: _FailingAdapter([])}),
+        event_publisher=cast(Any, _CapturePublisher()),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        run_async(
+            service.pull_provider_updates(
+                provider=ExternalProvider.GITHUB,
+                since=now - timedelta(hours=1),
+            )
+        )
+
+    assert uow.rollback_calls == 1
+    assert repository.sync_runs[0]["status"] == "failed"
+    assert repository.sync_runs[0]["error"] == "sync worker interrupted"
+
+
+def test_sync_command_service_duplicate_external_update_is_idempotent() -> None:
+    now = datetime.now(UTC)
+    task = _task_fixture(updated_at=now - timedelta(minutes=2))
+    link = _link_fixture(task, last_sync_at=now)
+    repository = _FakeRepository(task, link)
+    service = SyncCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry(),
+        event_publisher=cast(Any, _CapturePublisher()),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    result = run_async(
+        service.ingest_external_update(
+            NormalizedExternalTaskIn(
+                provider=ExternalProvider.GITHUB,
+                external_id=link.external_id,
+                external_url=link.external_url,
+                title="External title",
+                description="Duplicate delivery",
+                status=TaskStatus.IN_PROGRESS,
+                updated_at=now - timedelta(seconds=1),
+                snapshot={"source": "github"},
+            )
+        )
+    )
+
+    assert result.action == SyncMergeAction.NOOP
+    assert result.reason == "external_not_newer_than_last_sync"
+    assert repository.applied == []
+    assert repository.link_states == []
 
 
 def test_sync_command_service_group_sync_skips_local_groups() -> None:
     now = datetime.now(UTC)
     task = _task_fixture(updated_at=now)
-    group_policy = SyncGroupPolicy(group_id=uuid4(), type=ProjectGroupType.LOCAL, sync_enabled=False)
+    group_policy = SyncGroupPolicy(group_id=uuid4(), provider=None, type=ProjectGroupType.LOCAL, sync_enabled=False)
     service = SyncCommandService(
         uow=cast(Any, _FakeUow()),
         repository=cast(
