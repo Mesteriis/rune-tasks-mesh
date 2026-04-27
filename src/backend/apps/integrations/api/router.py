@@ -2,12 +2,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 
-from apps.integrations.api.deps import IntegrationCommandServiceDep, IntegrationQueryServiceDep
+from apps.integrations.api.deps import IntegrationCommandServiceDep, IntegrationQueryServiceDep, McpTaskToolAdapterDep
 from apps.integrations.contracts import (
     ExternalLinkCreate,
     ExternalLinkMutationRead,
     ExternalUpdateReceipt,
     IntegrationProvidersRead,
+    McpToolCall,
+    McpToolName,
+    McpToolResult,
+    McpToolsRead,
     WebhookPayload,
 )
 from apps.tasks.domain import ExternalProvider
@@ -18,6 +22,20 @@ router = APIRouter(prefix="/integrations")
 @router.get("/providers", response_model=IntegrationProvidersRead, tags=["integrations:read"])
 async def list_providers(query_service: IntegrationQueryServiceDep) -> IntegrationProvidersRead:
     return await query_service.list_providers()
+
+
+@router.get("/mcp/tools", response_model=McpToolsRead, tags=["mcp:read"])
+async def list_mcp_tools(tool_adapter: McpTaskToolAdapterDep) -> McpToolsRead:
+    return await tool_adapter.list_tools()
+
+
+@router.post("/mcp/tools/{tool_name}/call", response_model=McpToolResult, tags=["mcp:write"])
+async def call_mcp_tool(
+    tool_name: McpToolName,
+    payload: McpToolCall,
+    tool_adapter: McpTaskToolAdapterDep,
+) -> McpToolResult:
+    return await tool_adapter.call_tool(tool_name, payload)
 
 
 @router.post("/links", response_model=ExternalLinkMutationRead, status_code=status.HTTP_201_CREATED, tags=["integrations:write"])
@@ -56,4 +74,3 @@ async def handle_webhook(
 
 
 __all__ = ["router"]
-

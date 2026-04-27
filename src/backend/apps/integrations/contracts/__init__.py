@@ -1,3 +1,14 @@
+from apps.integrations.contracts.mcp import (
+    McpCreateTaskArgs,
+    McpMoveTaskArgs,
+    McpSyncTaskArgs,
+    McpToolCall,
+    McpToolName,
+    McpToolRead,
+    McpToolResult,
+    McpToolsRead,
+    McpUpdateTaskArgs,
+)
 from apps.integrations.contracts.models import (
     ExternalLinkCreate,
     ExternalLinkMutationRead,
@@ -14,7 +25,15 @@ __all__ = [
     "ExternalUpdateReceipt",
     "IntegrationProviderRead",
     "IntegrationProvidersRead",
+    "McpCreateTaskArgs",
+    "McpMoveTaskArgs",
+    "McpSyncTaskArgs",
+    "McpToolCall",
+    "McpToolName",
+    "McpToolRead",
+    "McpToolResult",
+    "McpToolsRead",
+    "McpUpdateTaskArgs",
     "PushTaskRequest",
     "WebhookPayload",
 ]
-

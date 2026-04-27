@@ -29,3 +29,4 @@ Current accepted ADRs:
 - [1101-fastapi-served-task-workspace.md](./1101-fastapi-served-task-workspace.md)
 - [1102-integration-adapter-boundary.md](./1102-integration-adapter-boundary.md)
 - [1103-sync-merge-policy.md](./1103-sync-merge-policy.md)
+- [1104-mcp-tool-adapter.md](./1104-mcp-tool-adapter.md)

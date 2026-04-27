@@ -22,6 +22,8 @@ FastAPI-served app container.
 - Sync merge policy with last-write-wins, local-priority and external-priority
   strategies
 - Provider pull orchestration and normalized external-update ingestion
+- MCP-style tool descriptors and call adapter for `create_task`,
+  `update_task`, `move_task` and `sync_task`
 - Internal async event dispatcher
 - SSE stream at `/api/v1/events/stream`
 - FastAPI-served Vue workspace at `/`
@@ -119,7 +121,7 @@ docker build -f docker/Dockerfile --target backend .
 - Slice 2: FastAPI-served Kanban workspace with SSE client
 - Slice 3: integration adapter base and external-link orchestration
 - Slice 4: sync engine and merge policies
-- Slice 5: MCP adapter
+- Slice 5: MCP adapter tools
 - Slice 6: Telegram bot adapter
 
 See the product ADRs under `docs/adr/product/` for the current architecture
