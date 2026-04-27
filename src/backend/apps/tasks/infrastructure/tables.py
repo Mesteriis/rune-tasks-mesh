@@ -1,5 +1,5 @@
 from core.db import Base
-from sqlalchemy import JSON, CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import JSON, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Table, Text
 from sqlalchemy import Uuid as SqlUuid
 
 task_columns_table = Table(
@@ -54,5 +54,8 @@ external_links_table = Table(
         name="external_links_sync_state_supported",
     ),
 )
+
+Index("ix_external_links_task_id", external_links_table.c.task_id)
+Index("uq_external_links_provider_external_id", external_links_table.c.provider, external_links_table.c.external_id, unique=True)
 
 __all__ = ["external_links_table", "task_columns_table", "tasks_table"]

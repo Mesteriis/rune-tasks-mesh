@@ -1,3 +1,4 @@
+from apps.integrations.api import router as integrations_router
 from apps.projects.api import router as projects_router
 from apps.sync.api import router as sync_router
 from apps.system.api import router as system_router
@@ -8,6 +9,7 @@ from fastapi import APIRouter
 def build_router() -> APIRouter:
     router = APIRouter()
     v1_router = APIRouter(prefix="/v1")
+    v1_router.include_router(integrations_router)
     v1_router.include_router(projects_router)
     v1_router.include_router(sync_router)
     v1_router.include_router(system_router)

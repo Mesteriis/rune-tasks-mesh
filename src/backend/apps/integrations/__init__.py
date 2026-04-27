@@ -1,0 +1,2 @@
+"""Integration mesh bounded context."""
+

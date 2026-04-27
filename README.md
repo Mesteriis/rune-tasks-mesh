@@ -17,6 +17,8 @@ FastAPI-served app container.
 - External link persistence model
 - Kanban board read model with batched columns, tasks and links
 - Task create, update and move commands with explicit commits
+- Integration adapter protocol and registry
+- External link command API and webhook normalization path
 - Internal async event dispatcher
 - SSE stream at `/api/v1/events/stream`
 - FastAPI-served Vue workspace at `/`
@@ -31,6 +33,7 @@ src/
     api/
     apps/
       projects/
+      integrations/
       tasks/
       sync/
       system/
@@ -88,7 +91,7 @@ Backend:
 
 ```bash
 uv run --project src/backend ruff check src/backend tests
-uv run --project src/backend mypy src/backend/apps/projects src/backend/apps/tasks src/backend/apps/sync src/backend/core/events
+uv run --project src/backend mypy src/backend/apps/projects src/backend/apps/tasks src/backend/apps/integrations src/backend/apps/sync src/backend/core/events
 uv run --project src/backend pytest
 ```
 
@@ -111,11 +114,10 @@ docker build -f docker/Dockerfile --target backend .
 
 - Slice 1: core models, migrations and CRUD API
 - Slice 2: FastAPI-served Kanban workspace with SSE client
-- Slice 3: integration adapter base
+- Slice 3: integration adapter base and external-link orchestration
 - Slice 4: sync engine
 - Slice 5: MCP adapter
 - Slice 6: Telegram bot adapter
 
-See `docs/adr/product/1100-local-first-task-mesh-source-of-truth.md` and
-`docs/adr/product/1101-fastapi-served-task-workspace.md` for the current product
-architecture decisions.
+See the product ADRs under `docs/adr/product/` for the current architecture
+decisions.
