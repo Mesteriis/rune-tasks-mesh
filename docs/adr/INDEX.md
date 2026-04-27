@@ -88,6 +88,7 @@ quarantine, promotion, metadata, audit, state, or storage, also read:
 - [ADR-1002](./product/1002-sbom-provenance-and-signatures.md)
 - [ADR-1003](./product/1003-quarantine-and-security-gates.md)
 - [ADR-1004](./product/1004-storage-strategy-for-artifacts-metadata-and-decisions.md)
+- [ADR-1107](./product/1107-local-external-groups-and-taskq-backups.md)
 
 ### Frontend
 

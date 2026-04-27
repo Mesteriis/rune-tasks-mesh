@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from core.db import BaseAsyncUnitOfWork
-from core.errors import ResourceNotFoundError
+from core.errors import ResourceNotFoundError, ValidationFailedError
 
 from apps.integrations.contracts import (
     ExternalLinkCreate,
@@ -18,6 +18,7 @@ from apps.integrations.domain import (
     IntegrationEventPublisher,
 )
 from apps.integrations.infrastructure.repositories import IntegrationRepository
+from apps.projects.domain import ProjectGroupType
 from apps.tasks.contracts import ExternalLinkRead
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncState
 
@@ -55,6 +56,7 @@ class IntegrationCommandService:
     event_publisher: IntegrationEventPublisher
 
     async def create_external_link(self, command: ExternalLinkCreate) -> ExternalLinkMutationRead:
+        await self._ensure_external_group(task_id=command.task_id, provider=command.provider)
         link = await self.repository.upsert_link(
             task_id=command.task_id,
             ref=ExternalRef(
@@ -69,16 +71,18 @@ class IntegrationCommandService:
         return ExternalLinkMutationRead(link=_external_link_read(link))
 
     async def push_task_to_provider(self, task_id: UUID, provider: ExternalProvider) -> ExternalLinkMutationRead:
-        adapter = self._adapter_for(provider)
         task = await self.repository.get_task(task_id)
+        await self._ensure_external_group(task_id=task.id, provider=provider)
+        adapter = self._adapter_for(provider)
         external_ref = await adapter.create_task(task)
         link = await self.repository.upsert_link(task_id=task.id, ref=external_ref, sync_state=SyncState.OK)
         await self.uow.commit()
         return ExternalLinkMutationRead(link=_external_link_read(link))
 
     async def update_external_task(self, task_id: UUID, provider: ExternalProvider) -> ExternalLinkMutationRead:
-        adapter = self._adapter_for(provider)
         task = await self.repository.get_task(task_id)
+        await self._ensure_external_group(task_id=task.id, provider=provider)
+        adapter = self._adapter_for(provider)
         link = await self.repository.get_link_for_task(task_id, provider)
         await adapter.update_task(task, link)
         link = await self.repository.upsert_link(
@@ -117,6 +121,20 @@ class IntegrationCommandService:
             raise ResourceNotFoundError(resource="integration adapter", details={"provider": provider.value})
         return adapter
 
+    async def _ensure_external_group(self, *, task_id: UUID, provider: ExternalProvider) -> None:
+        policy = await self.repository.get_task_group_policy(task_id)
+        if policy is None:
+            raise ResourceNotFoundError(resource="task", details={"task_id": str(task_id)})
+        if policy.type == ProjectGroupType.LOCAL:
+            raise ValidationFailedError(
+                details={
+                    "task_id": str(task_id),
+                    "group_id": str(policy.group_id),
+                    "provider": provider.value,
+                    "reason": "local_group_does_not_use_external_adapters",
+                }
+            )
+        self._adapter_for(provider)
+
 
 __all__ = ["IntegrationCommandService", "IntegrationQueryService"]
-

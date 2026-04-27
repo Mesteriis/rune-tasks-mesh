@@ -244,6 +244,37 @@ body {
   text-shadow: 0 0 14px rgba(255, 211, 138, 0.28);
 }
 
+.task-mesh-ops-status {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.task-mesh-ops-status > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--ui-space-2);
+  overflow: hidden;
+  color: var(--mesh-faint);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-mesh-ops-status__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--mesh-emerald);
+  box-shadow: 0 0 12px rgba(112, 245, 200, 0.48);
+}
+
+.task-mesh-ops-status__dot.is-warning {
+  background: var(--mesh-amber);
+  box-shadow: 0 0 12px rgba(255, 211, 138, 0.44);
+}
+
 .task-mesh-select,
 .task-mesh-input {
   width: 100%;

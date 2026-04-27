@@ -27,7 +27,9 @@ class _FakeTaskCommands:
 
     async def move_task(self, task_id: UUID, command: TaskMove) -> TaskRead:
         self.moved.append((task_id, command))
-        return self.task.model_copy(update={"column_id": command.column_id, "status": command.status or self.task.status})
+        return self.task.model_copy(
+            update={"column_id": command.column_id, "status": command.status or self.task.status}
+        )
 
 
 class _FakeSyncCommands:
@@ -156,4 +158,3 @@ def test_mcp_task_tool_adapter_calls_sync_task() -> None:
     assert result.content["action"] == SyncMergeAction.APPLY_EXTERNAL.value
     assert sync_commands.ingested[0][0].external_id == "GH-1"
     assert sync_commands.ingested[0][1] == SyncConflictStrategy.EXTERNAL_PRIORITY
-

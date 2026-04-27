@@ -12,4 +12,3 @@ class SyncEventBusPublisher:
 
 
 __all__ = ["SyncEventBusPublisher"]
-

@@ -35,7 +35,9 @@ class _FakeTaskCommands:
 
     async def move_task(self, _task_id: object, command: TaskMove) -> TaskRead:
         self.moved.append(command)
-        return self.task.model_copy(update={"column_id": command.column_id, "status": command.status or self.task.status})
+        return self.task.model_copy(
+            update={"column_id": command.column_id, "status": command.status or self.task.status}
+        )
 
 
 class _FakeIntegrationRepository:
@@ -134,7 +136,9 @@ def test_telegram_bot_service_lists_thread_tasks() -> None:
         thread_repository=cast(Any, thread_repository),
     )
 
-    result = run_async(service.handle_message(TelegramWebhookPayload(chat_id=100, message_thread_id=5, text="/task list")))
+    result = run_async(
+        service.handle_message(TelegramWebhookPayload(chat_id=100, message_thread_id=5, text="/task list"))
+    )
 
     assert result.reply == "1 task(s)"
     assert result.tasks == (task,)

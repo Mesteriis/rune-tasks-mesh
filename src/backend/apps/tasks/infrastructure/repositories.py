@@ -138,7 +138,7 @@ class TaskRepository(AsyncRepository):
         column_id = result.scalar_one_or_none()
         if column_id is None:
             raise ResourceNotFoundError(resource="task column", details={"project_id": str(project_id)})
-        return column_id
+        return cast(UUID, column_id)
 
 
 __all__ = ["TaskRepository"]

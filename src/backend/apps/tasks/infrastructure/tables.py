@@ -11,6 +11,7 @@ task_columns_table = Table(
     Column("column_order", Integer, nullable=False),
     CheckConstraint("column_order >= 0", name="task_columns_column_order_non_negative"),
 )
+Index("ix_task_columns_project_id_order", task_columns_table.c.project_id, task_columns_table.c.column_order)
 
 tasks_table = Table(
     "tasks",
@@ -33,6 +34,8 @@ tasks_table = Table(
         name="tasks_sync_policy_supported",
     ),
 )
+Index("ix_tasks_project_id_updated_at", tasks_table.c.project_id, tasks_table.c.updated_at)
+Index("ix_tasks_column_id", tasks_table.c.column_id)
 
 external_links_table = Table(
     "external_links",
@@ -56,6 +59,11 @@ external_links_table = Table(
 )
 
 Index("ix_external_links_task_id", external_links_table.c.task_id)
-Index("uq_external_links_provider_external_id", external_links_table.c.provider, external_links_table.c.external_id, unique=True)
+Index(
+    "uq_external_links_provider_external_id",
+    external_links_table.c.provider,
+    external_links_table.c.external_id,
+    unique=True,
+)
 
 __all__ = ["external_links_table", "task_columns_table", "tasks_table"]

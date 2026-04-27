@@ -53,7 +53,9 @@ async def handle_telegram_webhook(
     return await bot_service.handle_message(payload)
 
 
-@router.post("/links", response_model=ExternalLinkMutationRead, status_code=status.HTTP_201_CREATED, tags=["integrations:write"])
+@router.post(
+    "/links", response_model=ExternalLinkMutationRead, status_code=status.HTTP_201_CREATED, tags=["integrations:write"]
+)
 async def create_external_link(
     payload: ExternalLinkCreate,
     command_service: IntegrationCommandServiceDep,

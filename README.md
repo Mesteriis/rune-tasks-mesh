@@ -13,6 +13,8 @@ FastAPI-served app container.
 ## What Is Implemented
 
 - Project groups and projects
+- Local and external group policies: local groups are fully offline and skipped
+  by sync; external groups require integration adapters
 - Task columns and tasks
 - External link persistence model
 - Kanban board read model with batched columns, tasks and links
@@ -22,6 +24,11 @@ FastAPI-served app container.
 - Sync merge policy with last-write-wins, local-priority and external-priority
   strategies
 - Provider pull orchestration and normalized external-update ingestion
+- TaskQ/Taskiq-backed `sync_queue` and `backup_queue` workers with retry labels
+- Versioned JSON backup snapshots for groups, projects, columns, tasks,
+  relations and events
+- Git backup adapter with content hashing, idempotent commits and optional push
+  through SSH or token-backed HTTPS
 - MCP-style tool descriptors and call adapter for `create_task`,
   `update_task`, `move_task` and `sync_task`
 - Minimal Telegram command service for `/task create`, `/task list` and
@@ -31,7 +38,7 @@ FastAPI-served app container.
 - FastAPI-served Vue workspace at `/`
 - Belovodye-themed Kanban control plane with drag/drop moves, optimistic
   updates, top project selector, task-flow topology strip, provider sync
-  indicators and realtime activity timeline
+  indicators, backup/sync status and realtime activity timeline
 
 ## Architecture
 
@@ -40,6 +47,7 @@ src/
   backend/
     api/
     apps/
+      backup/
       projects/
       integrations/
       tasks/
@@ -63,6 +71,8 @@ Layering rules:
 - reads go through query services and typed read models;
 - API handlers stay thin transport adapters;
 - sync and integration logic must stay outside the domain layer.
+- backup logic stays in the backup bounded context and is executed only by
+  background workers.
 
 ## Local Runtime
 
@@ -72,7 +82,7 @@ Layering rules:
    make init-env
    ```
 
-2. Start PostgreSQL, Redis and the FastAPI app:
+2. Start PostgreSQL, Redis, FastAPI and the TaskQ workers:
 
    ```bash
    docker compose --env-file .env up --build
@@ -85,6 +95,22 @@ Layering rules:
    - Health endpoint: `http://localhost:8000/api/v1/system/health`
    - Metadata: `http://localhost:8000/api/meta`
    - SSE stream: `http://localhost:8000/api/v1/events/stream`
+   - Backup status: `http://localhost:8000/api/v1/backup/status`
+   - Sync status: `http://localhost:8000/api/v1/sync/status`
+
+Backup configuration:
+
+```env
+BACKUP__ENABLED=true
+BACKUP__INTERVAL_SECONDS=86400
+BACKUP__WORKTREE_PATH=.runtime/backups
+BACKUP__REPOSITORY_URL=git@github.com:your-org/runa-task-mesh-backup.git
+BACKUP__BRANCH=main
+```
+
+When `BACKUP__ENABLED=false`, backup jobs still export a local snapshot into
+the worktree path but do not commit or push. Identical snapshots are detected by
+content hash and do not create duplicate git commits.
 
 Manual development still uses the template tooling:
 
@@ -98,9 +124,12 @@ cd src/frontend && pnpm dev
 Backend:
 
 ```bash
-uv run --project src/backend ruff check src/backend tests
-uv run --project src/backend mypy src/backend/apps/projects src/backend/apps/tasks src/backend/apps/integrations src/backend/apps/sync src/backend/core/events
-uv run --project src/backend pytest
+cd src/backend
+uv run ruff check api apps core runtime main.py tests
+uv run ruff format --check api apps core runtime main.py tests
+uv run mypy api apps core runtime tests
+uv run lint-imports
+uv run pytest --cov --cov-report=term-missing
 ```
 
 Frontend:
@@ -127,6 +156,8 @@ docker build -f docker/Dockerfile --target backend .
 - Slice 5: MCP adapter tools
 - Slice 6: Telegram bot adapter
 - Design slice: Belovodye task-flow workspace over the FastAPI-served UI
+- Resilience slice: local/external group policy, TaskQ sync/backup workers and
+  git-backed recovery snapshots
 
 See the product ADRs under `docs/adr/product/` for the current architecture
 decisions.

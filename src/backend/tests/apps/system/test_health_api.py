@@ -109,7 +109,9 @@ def test_health_returns_503_when_postgres_is_unreachable(
     faker: Faker,
     free_tcp_port_factory: Callable[[], int],
 ) -> None:
-    unavailable_postgres_dsn = f"postgresql+asyncpg://runa_task_mesh:runa_task_mesh@127.0.0.1:{free_tcp_port_factory()}/runa_task_mesh"
+    unavailable_postgres_dsn = (
+        f"postgresql+asyncpg://runa_task_mesh:runa_task_mesh@127.0.0.1:{free_tcp_port_factory()}/runa_task_mesh"
+    )
     app = app_factory(override_postgres_dsn=unavailable_postgres_dsn)
     correlation_id = faker.uuid4()
 

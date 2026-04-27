@@ -18,4 +18,3 @@ class TelegramCommandResult(BaseModel):
 
 
 __all__ = ["TelegramCommandResult", "TelegramWebhookPayload"]
-

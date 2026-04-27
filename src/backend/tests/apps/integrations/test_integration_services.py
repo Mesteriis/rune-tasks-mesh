@@ -3,11 +3,15 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+import pytest
 from apps.integrations.application import IntegrationCommandService, IntegrationQueryService
 from apps.integrations.contracts import ExternalLinkCreate
 from apps.integrations.domain import ExternalRef, ExternalTask
 from apps.integrations.infrastructure import InMemoryIntegrationAdapterRegistry
+from apps.integrations.infrastructure.repositories import IntegrationGroupPolicy
+from apps.projects.domain import ProjectGroupType
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
+from core.errors import ValidationFailedError
 from tests.helpers import run_async
 
 
@@ -20,15 +24,31 @@ class _FakeUow:
 
 
 class _FakeRepository:
-    def __init__(self, task: Task, link: ExternalLink | None = None) -> None:
+    def __init__(
+        self,
+        task: Task,
+        link: ExternalLink | None = None,
+        *,
+        group_policy: IntegrationGroupPolicy | None = None,
+    ) -> None:
         self.task = task
         self.link = link
+        self.group_policy = group_policy or IntegrationGroupPolicy(
+            group_id=uuid4(),
+            type=ProjectGroupType.EXTERNAL,
+            sync_enabled=True,
+        )
         self.upserted: list[ExternalRef] = []
         self.recorded: list[ExternalTask] = []
 
     async def get_task(self, task_id: UUID) -> Task:
         assert task_id == self.task.id
         return self.task
+
+    async def get_task_group_policy(self, task_id: UUID) -> IntegrationGroupPolicy | None:
+        if task_id != self.task.id:
+            return None
+        return self.group_policy
 
     async def get_link_for_task(self, task_id: UUID, provider: ExternalProvider) -> ExternalLink:
         assert self.link is not None
@@ -216,7 +236,7 @@ def test_integration_command_service_creates_manual_external_link() -> None:
     service = IntegrationCommandService(
         uow=cast(Any, uow),
         repository=cast(Any, repository),
-        adapter_registry=InMemoryIntegrationAdapterRegistry(),
+        adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITLAB: _FakeAdapter()}),
         event_publisher=cast(Any, _CapturePublisher()),
     )
 
@@ -236,3 +256,28 @@ def test_integration_command_service_creates_manual_external_link() -> None:
     assert result.link.external_snapshot == {"state": "opened"}
     assert uow.commit_calls == 1
 
+
+def test_integration_command_service_rejects_external_link_for_local_group() -> None:
+    task = _task_fixture()
+    repository = _FakeRepository(
+        task,
+        group_policy=IntegrationGroupPolicy(group_id=uuid4(), type=ProjectGroupType.LOCAL, sync_enabled=False),
+    )
+    service = IntegrationCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry(),
+        event_publisher=cast(Any, _CapturePublisher()),
+    )
+
+    with pytest.raises(ValidationFailedError):
+        run_async(
+            service.create_external_link(
+                ExternalLinkCreate(
+                    task_id=task.id,
+                    provider=ExternalProvider.GITHUB,
+                    external_id="GH-1",
+                    external_url="https://github.example/issues/1",
+                )
+            )
+        )

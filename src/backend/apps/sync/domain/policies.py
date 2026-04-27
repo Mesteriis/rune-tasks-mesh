@@ -96,4 +96,3 @@ class SyncMergePolicy:
 
 
 __all__ = ["SyncConflictStrategy", "SyncMergeAction", "SyncMergeDecision", "SyncMergePolicy"]
-

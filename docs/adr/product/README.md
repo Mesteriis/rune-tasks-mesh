@@ -32,3 +32,4 @@ Current accepted ADRs:
 - [1104-mcp-tool-adapter.md](./1104-mcp-tool-adapter.md)
 - [1105-telegram-thread-task-mapping.md](./1105-telegram-thread-task-mapping.md)
 - [1106-belovodye-task-flow-workspace.md](./1106-belovodye-task-flow-workspace.md)
+- [1107-local-external-groups-and-taskq-backups.md](./1107-local-external-groups-and-taskq-backups.md)

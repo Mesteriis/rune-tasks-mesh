@@ -6,6 +6,12 @@ import {
 } from "vue";
 
 import {
+  type BackupStatusRead,
+  readBackupStatus,
+  readSyncStatus,
+  type SyncStatusRead,
+} from "@/entities/operations";
+import {
   createProject,
   createProjectGroup,
   listProjectGroups,
@@ -42,6 +48,8 @@ interface TaskBoardState {
   draggedTaskId: string;
   dropPulseColumnId: string;
   recentTaskIds: string[];
+  backupStatus: BackupStatusRead | null;
+  syncStatus: SyncStatusRead | null;
   activity: ActivityItem[];
 }
 
@@ -65,6 +73,8 @@ export function useTaskBoard() {
     draggedTaskId: "",
     dropPulseColumnId: "",
     recentTaskIds: [],
+    backupStatus: null,
+    syncStatus: null,
     activity: [],
   });
   const eventSource = ref<EventSource | null>(null);
@@ -116,7 +126,7 @@ export function useTaskBoard() {
     try {
       await loadProjects();
       await ensureWorkspace();
-      await loadBoard();
+      await Promise.all([loadBoard(), loadOperationsStatus()]);
       connectEventStream();
     } catch (error: unknown) {
       state.error = normalizeError(error);
@@ -170,6 +180,17 @@ export function useTaskBoard() {
       board = await readKanbanBoard(state.selectedProjectId);
     }
     state.board = board;
+  }
+
+  async function loadOperationsStatus(): Promise<void> {
+    try {
+      const [backupStatus, syncStatus] = await Promise.all([readBackupStatus(), readSyncStatus()]);
+      state.backupStatus = backupStatus;
+      state.syncStatus = syncStatus;
+    } catch {
+      state.backupStatus = null;
+      state.syncStatus = null;
+    }
   }
 
   async function selectProject(projectId: string): Promise<void> {
@@ -273,8 +294,16 @@ export function useTaskBoard() {
         const taskId = payload.payload?.task_id;
         pushActivity(eventName.replaceAll("_", " "), taskId ?? payload.payload?.external_id ?? "mesh event");
         void loadBoard().then(() => {
+          void loadOperationsStatus();
           markTaskPulse(taskId);
         });
+      });
+    }
+    for (const eventName of ["backup_completed", "backup_failed"]) {
+      source.addEventListener(eventName, (event) => {
+        const payload = parseSsePayload(event);
+        pushActivity(eventName.replaceAll("_", " "), payload.payload?.status ?? "backup event");
+        void loadOperationsStatus();
       });
     }
   }
@@ -392,7 +421,7 @@ function randomId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function parseSsePayload(event: Event): { payload?: { external_id?: string; task_id?: string } } {
+function parseSsePayload(event: Event): { payload?: { external_id?: string; status?: string; task_id?: string } } {
   if (!(event instanceof MessageEvent) || typeof event.data !== "string") {
     return {};
   }

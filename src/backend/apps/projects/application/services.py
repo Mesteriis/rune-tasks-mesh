@@ -14,7 +14,7 @@ class ProjectCommandService:
     async def create_group(self, command: ProjectGroupCreate) -> ProjectGroupRead:
         group = await self.repository.create_group(command)
         await self.uow.commit()
-        return ProjectGroupRead(id=group.id, name=group.name)
+        return ProjectGroupRead(id=group.id, name=group.name, type=group.type, sync_enabled=group.sync_enabled)
 
     async def create_project(self, command: ProjectCreate) -> ProjectRead:
         project = await self.repository.create_project(command)

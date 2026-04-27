@@ -27,4 +27,3 @@ class TelegramIntegrationAdapter:
 
 
 __all__ = ["TelegramIntegrationAdapter"]
-

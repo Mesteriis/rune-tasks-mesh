@@ -100,7 +100,9 @@ class TaskQueryService(AsyncQueryService):
         if not task_ids:
             return links_by_task
 
-        result = await self.session.execute(select(external_links_table).where(external_links_table.c.task_id.in_(task_ids)))
+        result = await self.session.execute(
+            select(external_links_table).where(external_links_table.c.task_id.in_(task_ids))
+        )
         for row in result.mappings():
             links_by_task[row["task_id"]].append(
                 ExternalLinkRead(

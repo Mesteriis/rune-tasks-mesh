@@ -1,12 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from core.db import BaseAsyncUnitOfWork
 from core.errors import ResourceNotFoundError
 
 from apps.integrations.domain import ExternalTask, IntegrationAdapterRegistry
-from apps.sync.contracts import NormalizedExternalTaskIn, SyncResultRead, SyncRunRead
+from apps.sync.contracts import NormalizedExternalTaskIn, SyncResultRead, SyncRunRead, SyncStatusRead
 from apps.sync.domain import SyncConflictStrategy, SyncMergeAction, SyncMergePolicy
 from apps.sync.infrastructure.repositories import SyncRepository
 from apps.tasks.domain import ExternalProvider, SyncState
@@ -49,10 +50,7 @@ class SyncCommandService:
 
         external_tasks = await adapter.fetch_updates(since)
         results = tuple(
-            [
-                await self._merge_external_update(external_task, strategy=strategy)
-                for external_task in external_tasks
-            ]
+            [await self._merge_external_update(external_task, strategy=strategy) for external_task in external_tasks]
         )
         await self.uow.commit()
         for result in results:
@@ -70,6 +68,38 @@ class SyncCommandService:
             results=results,
         )
 
+    async def run_group_sync(
+        self,
+        *,
+        group_id: UUID,
+        since: datetime,
+        strategy: SyncConflictStrategy = SyncConflictStrategy.LAST_WRITE_WINS,
+    ) -> tuple[SyncRunRead, ...]:
+        policy = await self.repository.get_group_policy(group_id)
+        if policy is None:
+            raise ResourceNotFoundError(resource="project group", details={"group_id": str(group_id)})
+        if not policy.can_sync:
+            return ()
+
+        providers = await self.repository.list_group_providers(group_id)
+        return tuple(
+            [
+                await self.pull_provider_updates(provider=provider, since=since, strategy=strategy)
+                for provider in providers
+            ]
+        )
+
+    async def read_status(self) -> SyncStatusRead:
+        counts = await self.repository.read_status_counts()
+        return SyncStatusRead(**counts)
+
+    async def retry_failed_sync(self, *, since: datetime) -> tuple[SyncRunRead, ...]:
+        group_ids = await self.repository.list_sync_enabled_group_ids()
+        runs: list[SyncRunRead] = []
+        for group_id in group_ids:
+            runs.extend(await self.run_group_sync(group_id=group_id, since=since))
+        return tuple(runs)
+
     async def _merge_external_update(
         self,
         external_task: ExternalTask,
@@ -86,6 +116,28 @@ class SyncCommandService:
                 sync_state=SyncState.ERROR,
                 conflict=False,
                 reason="external_link_not_found",
+            )
+
+        group_policy = await self.repository.get_task_group_policy(link.task_id)
+        if group_policy is None:
+            return SyncResultRead(
+                provider=external_task.provider,
+                external_id=external_task.external_id,
+                task_id=link.task_id,
+                action=SyncMergeAction.NOOP,
+                sync_state=SyncState.ERROR,
+                conflict=False,
+                reason="local_task_not_found",
+            )
+        if not group_policy.can_sync:
+            return SyncResultRead(
+                provider=external_task.provider,
+                external_id=external_task.external_id,
+                task_id=link.task_id,
+                action=SyncMergeAction.NOOP,
+                sync_state=SyncState.OK,
+                conflict=False,
+                reason="local_group_skipped" if group_policy.type.value == "local" else "group_sync_disabled",
             )
 
         task = await self.repository.get_task_for_link(link)

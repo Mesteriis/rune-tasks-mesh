@@ -1,6 +1,7 @@
 from core.settings.base import (
     ApiSettings,
     AppSettings,
+    BackupSettings,
     BrokerSettings,
     DatabaseSettings,
     ObservabilitySettings,
@@ -12,6 +13,7 @@ from core.settings.base import (
 __all__ = [
     "ApiSettings",
     "AppSettings",
+    "BackupSettings",
     "BrokerSettings",
     "DatabaseSettings",
     "ObservabilitySettings",

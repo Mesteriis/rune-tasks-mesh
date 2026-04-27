@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
@@ -9,6 +10,8 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.integrations.domain import ExternalRef, ExternalTask
+from apps.projects.domain import ProjectGroupType
+from apps.projects.infrastructure.tables import project_groups_table, projects_table
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
 from apps.tasks.infrastructure.tables import external_links_table, tasks_table
 
@@ -54,6 +57,31 @@ class IntegrationRepository(AsyncRepository):
         if row is None:
             raise ResourceNotFoundError(resource="task", details={"task_id": str(task_id)})
         return _task_from_row(row)
+
+    async def get_task_group_policy(self, task_id: UUID) -> "IntegrationGroupPolicy | None":
+        result = await self.session.execute(
+            select(
+                project_groups_table.c.id.label("group_id"),
+                project_groups_table.c.group_type,
+                project_groups_table.c.sync_enabled,
+            )
+            .select_from(
+                tasks_table.join(projects_table, tasks_table.c.project_id == projects_table.c.id).join(
+                    project_groups_table,
+                    projects_table.c.group_id == project_groups_table.c.id,
+                )
+            )
+            .where(tasks_table.c.id == task_id)
+            .limit(1)
+        )
+        row = result.mappings().one_or_none()
+        if row is None:
+            return None
+        return IntegrationGroupPolicy(
+            group_id=row["group_id"],
+            type=ProjectGroupType(row["group_type"]),
+            sync_enabled=row["sync_enabled"],
+        )
 
     async def get_link_by_external(self, provider: ExternalProvider, external_id: str) -> ExternalLink | None:
         result = await self.session.execute(
@@ -159,5 +187,11 @@ class IntegrationRepository(AsyncRepository):
         return _external_link_from_row(result.mappings().one())
 
 
-__all__ = ["IntegrationRepository"]
+@dataclass(slots=True, frozen=True)
+class IntegrationGroupPolicy:
+    group_id: UUID
+    type: ProjectGroupType
+    sync_enabled: bool
 
+
+__all__ = ["IntegrationGroupPolicy", "IntegrationRepository"]

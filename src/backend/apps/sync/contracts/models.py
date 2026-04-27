@@ -46,10 +46,18 @@ class SyncRunRead(BaseModel):
     results: tuple[SyncResultRead, ...]
 
 
+class SyncStatusRead(BaseModel):
+    local_groups: int
+    external_groups: int
+    sync_enabled_groups: int
+    external_links: int
+    conflicted_links: int
+
+
 __all__ = [
     "NormalizedExternalTaskIn",
     "SyncResultRead",
     "SyncRunRead",
     "SyncRunRequest",
+    "SyncStatusRead",
 ]
-

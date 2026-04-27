@@ -38,4 +38,3 @@ class TelegramThreadRepository(AsyncRepository):
 
 
 __all__ = ["TelegramThreadRepository"]
-

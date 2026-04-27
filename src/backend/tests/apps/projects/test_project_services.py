@@ -1,9 +1,11 @@
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+import pytest
 from apps.projects.application.services import ProjectCommandService
-from apps.projects.contracts import ProjectCreate, ProjectGroupCreate
+from apps.projects.contracts import ProjectCreate, ProjectGroupCreate, ProjectGroupType
 from apps.projects.domain import Project, ProjectGroup
+from pydantic import ValidationError
 from tests.helpers import run_async
 
 
@@ -21,7 +23,12 @@ class _FakeProjectRepository:
         self.project_id = project_id
 
     async def create_group(self, command: ProjectGroupCreate) -> ProjectGroup:
-        return ProjectGroup(id=self.group_id, name=command.name)
+        return ProjectGroup(
+            id=self.group_id,
+            name=command.name,
+            type=command.type,
+            sync_enabled=command.sync_enabled,
+        )
 
     async def create_project(self, command: ProjectCreate) -> Project:
         return Project(id=self.project_id, group_id=command.group_id, name=command.name)
@@ -39,6 +46,8 @@ def test_project_command_service_creates_group_with_explicit_commit() -> None:
 
     assert created.id == group_id
     assert created.name == "Control Plane"
+    assert created.type == ProjectGroupType.LOCAL
+    assert created.sync_enabled is False
     assert uow.commit_calls == 1
 
 
@@ -57,3 +66,8 @@ def test_project_command_service_creates_project_with_explicit_commit() -> None:
     assert created.group_id == group_id
     assert created.name == "Mesh Runtime"
     assert uow.commit_calls == 1
+
+
+def test_project_group_create_rejects_local_group_with_sync_enabled() -> None:
+    with pytest.raises(ValidationError):
+        ProjectGroupCreate(name="Offline Mesh", type=ProjectGroupType.LOCAL, sync_enabled=True)

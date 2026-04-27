@@ -11,6 +11,7 @@
 - [ADR-0018](../architecture/0018-enforce-typed-contracts-and-unit-of-work-owned-persistence.md)
 - [ADR-0019](../architecture/0019-centralize-persistence-behind-repositories-query-services-and-exhaustive-layer-contracts.md)
 - [ADR-0003](../architecture/0003-event-driven-internal-integration.md)
+- [ADR-1107](./1107-local-external-groups-and-taskq-backups.md)
 
 ## Context
 
@@ -25,14 +26,14 @@ metadata for sync, conflict detection and future automation tools.
 ## Decision
 
 PostgreSQL stores the canonical local model for project groups, projects,
-kanban columns, tasks and external task links.
+kanban columns, tasks, external task links, system events and backup run state.
 
 The backend uses separate bounded contexts under `src/backend/apps`:
 
 - `projects` owns project groups and projects;
 - `tasks` owns columns, local tasks and task-facing read models;
-- later slices add `integrations`, `sync`, MCP and Telegram adapters around
-  this local model.
+- `integrations`, `sync`, MCP, Telegram and backup modules operate around this
+  local model.
 
 The task write path goes through application services, repositories and an
 explicit Unit of Work. Read-heavy screens use query services and immutable read
@@ -57,6 +58,8 @@ separation keeps sync and adapter concerns out of the domain layer.
 
 ## Follow-up work
 
-- [ ] add integration adapter contracts and provider-neutral external task DTOs
-- [ ] add async sync orchestration and conflict strategies
-- [ ] expose MCP and Telegram command surfaces through application services
+- [x] add integration adapter contracts and provider-neutral external task DTOs
+- [x] add async sync orchestration and conflict strategies
+- [x] expose MCP and Telegram command surfaces through application services
+- [x] add local/external group policy and backup snapshots
+- [ ] add restore tooling for versioned backup snapshots

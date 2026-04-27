@@ -4,9 +4,13 @@ export interface ProjectRead {
   name: string;
 }
 
+export type ProjectGroupType = "external" | "local";
+
 export interface ProjectGroupRead {
   id: string;
   name: string;
+  type: ProjectGroupType;
+  sync_enabled: boolean;
   projects: readonly ProjectRead[];
 }
 
@@ -21,4 +25,6 @@ export interface ProjectCreate {
 
 export interface ProjectGroupCreate {
   name: string;
+  type?: ProjectGroupType;
+  sync_enabled?: boolean;
 }

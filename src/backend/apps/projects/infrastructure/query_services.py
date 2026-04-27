@@ -6,6 +6,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.projects.contracts import ProjectGroupWithProjectsRead, ProjectRead
+from apps.projects.domain import ProjectGroupType
 from apps.projects.infrastructure.tables import project_groups_table, projects_table
 
 
@@ -27,6 +28,8 @@ class ProjectQueryService(AsyncQueryService):
             ProjectGroupWithProjectsRead(
                 id=row["id"],
                 name=row["name"],
+                type=ProjectGroupType(row["group_type"]),
+                sync_enabled=row["sync_enabled"],
                 projects=tuple(projects_by_group[row["id"]]),
             )
             for row in groups_result.mappings()

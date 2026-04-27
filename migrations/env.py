@@ -19,6 +19,7 @@ if str(BACKEND_ROOT) not in sys.path:
 from core.db import Base  # noqa: E402
 from core.settings import get_settings  # noqa: E402
 
+from apps.backup.infrastructure import tables as backup_tables  # noqa: E402, F401
 from apps.projects.infrastructure import tables as project_tables  # noqa: E402, F401
 from apps.tasks.infrastructure import tables as task_tables  # noqa: E402, F401
 

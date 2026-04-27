@@ -72,6 +72,10 @@ ENV PATH=/opt/venv/bin:${PATH}
 WORKDIR /app
 
 RUN addgroup --system app && adduser --system --ingroup app app
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git openssh-client \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=backend-builder /opt/venv /opt/venv
 COPY alembic.ini /app/alembic.ini
@@ -80,6 +84,11 @@ COPY src/backend /app/src/backend
 COPY --from=frontend-builder /workspace/src/frontend/dist /app/src/frontend/dist
 COPY --chmod=755 docker/entrypoints/backend.sh /usr/local/bin/backend-entrypoint.sh
 COPY --chmod=755 docker/runs/backend.sh /usr/local/bin/backend-run.sh
+COPY --chmod=755 docker/runs/taskq-backup-scheduler.sh /usr/local/bin/taskq-backup-scheduler.sh
+COPY --chmod=755 docker/runs/taskq-backup-worker.sh /usr/local/bin/taskq-backup-worker.sh
+COPY --chmod=755 docker/runs/taskq-sync-worker.sh /usr/local/bin/taskq-sync-worker.sh
+
+RUN mkdir -p /app/.runtime/backups && chown -R app:app /app/.runtime
 
 EXPOSE 8000
 

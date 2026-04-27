@@ -85,9 +85,7 @@ class TelegramBotService:
             return TelegramCommandResult(reply=_usage())
 
         if isinstance(command, TelegramCreateTaskCommand):
-            task = await self.task_commands.create_task(
-                TaskCreate(project_id=command.project_id, title=command.title)
-            )
+            task = await self.task_commands.create_task(TaskCreate(project_id=command.project_id, title=command.title))
             await self.integration_repository.upsert_link(
                 task_id=task.id,
                 ref=ExternalRef(

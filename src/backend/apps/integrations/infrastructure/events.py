@@ -20,4 +20,3 @@ class IntegrationEventBusPublisher:
 
 
 __all__ = ["IntegrationEventBusPublisher"]
-

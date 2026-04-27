@@ -57,7 +57,24 @@ class BrokerSettings(BaseSettings):
     model_config = _section_settings_config("BROKER__")
 
     taskiq_queue_name: str = "runa-task-mesh:taskiq"
+    taskiq_sync_queue_name: str = "runa-task-mesh:sync"
+    taskiq_backup_queue_name: str = "runa-task-mesh:backup"
     taskiq_consumer_group_name: str = "runa-task-mesh:backend"
+
+
+class BackupSettings(BaseSettings):
+    """Backup settings sourced from the `BACKUP__*` env namespace."""
+
+    model_config = _section_settings_config("BACKUP__")
+
+    enabled: bool = False
+    interval_seconds: int = Field(default=86_400, ge=60)
+    worktree_path: Path = Path(".runtime/backups")
+    repository_url: str = ""
+    branch: str = "main"
+    git_author_name: str = "Runa Task Mesh"
+    git_author_email: str = "runa-task-mesh@example.local"
+    git_token: str = ""
 
 
 class SystemSettings(BaseSettings):
@@ -147,6 +164,7 @@ class Settings(BaseSettings):
     api: ApiSettings = Field(default_factory=ApiSettings)
     db: DatabaseSettings = Field(default_factory=DatabaseSettings)
     broker: BrokerSettings = Field(default_factory=BrokerSettings)
+    backup: BackupSettings = Field(default_factory=BackupSettings)
     system: SystemSettings = Field(default_factory=SystemSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
 

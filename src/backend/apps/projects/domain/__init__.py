@@ -1,3 +1,3 @@
-from apps.projects.domain.entities import Project, ProjectGroup
+from apps.projects.domain.entities import Project, ProjectGroup, ProjectGroupType
 
-__all__ = ["Project", "ProjectGroup"]
+__all__ = ["Project", "ProjectGroup", "ProjectGroupType"]

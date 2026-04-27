@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { TaskMeshBoard } from "@/features/task-board";
+import { AppStack } from "@/shared/ui";
 </script>
 
 <template>
-  <TaskMeshBoard />
+  <AppStack gap="none">
+    <TaskMeshBoard />
+  </AppStack>
 </template>

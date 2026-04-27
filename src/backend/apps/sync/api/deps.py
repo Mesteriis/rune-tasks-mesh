@@ -24,4 +24,3 @@ def get_sync_command_service(uow: BaseAsyncUnitOfWork = _UOW_DEP) -> SyncCommand
 SyncCommandServiceDep = Annotated[SyncCommandService, Depends(get_sync_command_service)]
 
 __all__ = ["SyncCommandServiceDep", "get_sync_command_service"]
-

@@ -6,9 +6,11 @@ from uuid import UUID, uuid4
 
 from apps.integrations.domain import ExternalRef, ExternalTask
 from apps.integrations.infrastructure import InMemoryIntegrationAdapterRegistry
+from apps.projects.domain import ProjectGroupType
 from apps.sync.application import PeriodicPullLoop, SyncCommandService
 from apps.sync.contracts import NormalizedExternalTaskIn, SyncRunRead
 from apps.sync.domain import SyncConflictStrategy, SyncMergeAction, SyncMergePolicy
+from apps.sync.infrastructure.repositories import SyncGroupPolicy
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
 from tests.helpers import run_async
 
@@ -22,9 +24,20 @@ class _FakeUow:
 
 
 class _FakeRepository:
-    def __init__(self, task: Task | None, link: ExternalLink | None) -> None:
+    def __init__(
+        self,
+        task: Task | None,
+        link: ExternalLink | None,
+        *,
+        group_policy: SyncGroupPolicy | None = None,
+    ) -> None:
         self.task = task
         self.link = link
+        self.group_policy = group_policy or SyncGroupPolicy(
+            group_id=uuid4(),
+            type=ProjectGroupType.EXTERNAL,
+            sync_enabled=True,
+        )
         self.applied: list[ExternalTask] = []
         self.link_states: list[SyncState] = []
 
@@ -39,6 +52,33 @@ class _FakeRepository:
         if self.task is None or self.task.id != link.task_id:
             return None
         return self.task
+
+    async def get_task_group_policy(self, task_id: UUID) -> SyncGroupPolicy | None:
+        if self.task is None or self.task.id != task_id:
+            return None
+        return self.group_policy
+
+    async def get_group_policy(self, group_id: UUID) -> SyncGroupPolicy | None:
+        if self.group_policy.group_id != group_id:
+            return None
+        return self.group_policy
+
+    async def list_group_providers(self, group_id: UUID) -> tuple[ExternalProvider, ...]:
+        if self.group_policy.group_id != group_id or self.link is None:
+            return ()
+        return (self.link.provider,)
+
+    async def list_sync_enabled_group_ids(self) -> tuple[UUID, ...]:
+        return (self.group_policy.group_id,) if self.group_policy.can_sync else ()
+
+    async def read_status_counts(self) -> dict[str, int]:
+        return {
+            "local_groups": 1 if self.group_policy.type == ProjectGroupType.LOCAL else 0,
+            "external_groups": 1 if self.group_policy.type == ProjectGroupType.EXTERNAL else 0,
+            "sync_enabled_groups": 1 if self.group_policy.can_sync else 0,
+            "external_links": 1 if self.link is not None else 0,
+            "conflicted_links": 1 if self.link is not None and self.link.sync_state == SyncState.CONFLICT else 0,
+        }
 
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         self.applied.append(external_task)
@@ -218,15 +258,56 @@ def test_sync_command_service_ingests_external_update_with_explicit_commit_and_e
     assert publisher.results == [result]
 
 
+def test_sync_command_service_skips_local_group_external_update() -> None:
+    now = datetime.now(UTC)
+    task = _task_fixture(updated_at=now - timedelta(minutes=10))
+    link = _link_fixture(task, last_sync_at=now - timedelta(minutes=5))
+    repository = _FakeRepository(
+        task,
+        link,
+        group_policy=SyncGroupPolicy(group_id=uuid4(), type=ProjectGroupType.LOCAL, sync_enabled=False),
+    )
+    publisher = _CapturePublisher()
+    uow = _FakeUow()
+    service = SyncCommandService(
+        uow=cast(Any, uow),
+        repository=cast(Any, repository),
+        adapter_registry=InMemoryIntegrationAdapterRegistry(),
+        event_publisher=cast(Any, publisher),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    result = run_async(
+        service.ingest_external_update(
+            NormalizedExternalTaskIn(
+                provider=ExternalProvider.GITHUB,
+                external_id=link.external_id,
+                external_url=link.external_url,
+                title="External title",
+                description="Updated remotely",
+                status=TaskStatus.IN_PROGRESS,
+                updated_at=now,
+                snapshot={"source": "github"},
+            )
+        )
+    )
+
+    assert result.action == SyncMergeAction.NOOP
+    assert result.sync_state == SyncState.OK
+    assert result.reason == "local_group_skipped"
+    assert repository.applied == []
+    assert repository.link_states == []
+    assert uow.commit_calls == 1
+    assert publisher.results == [result]
+
+
 def test_sync_command_service_pull_counts_missing_external_links() -> None:
     now = datetime.now(UTC)
     external_task = _external_task_fixture(updated_at=now)
     service = SyncCommandService(
         uow=cast(Any, _FakeUow()),
         repository=cast(Any, _FakeRepository(task=None, link=None)),
-        adapter_registry=InMemoryIntegrationAdapterRegistry(
-            {ExternalProvider.GITHUB: _FakeAdapter([external_task])}
-        ),
+        adapter_registry=InMemoryIntegrationAdapterRegistry({ExternalProvider.GITHUB: _FakeAdapter([external_task])}),
         event_publisher=cast(Any, _CapturePublisher()),
         merge_policy=SyncMergePolicy(),
     )
@@ -242,6 +323,33 @@ def test_sync_command_service_pull_counts_missing_external_links() -> None:
     assert run.processed == 1
     assert run.missing_links == 1
     assert run.results[0].sync_state == SyncState.ERROR
+
+
+def test_sync_command_service_group_sync_skips_local_groups() -> None:
+    now = datetime.now(UTC)
+    task = _task_fixture(updated_at=now)
+    group_policy = SyncGroupPolicy(group_id=uuid4(), type=ProjectGroupType.LOCAL, sync_enabled=False)
+    service = SyncCommandService(
+        uow=cast(Any, _FakeUow()),
+        repository=cast(
+            Any, _FakeRepository(task=task, link=_link_fixture(task, last_sync_at=None), group_policy=group_policy)
+        ),
+        adapter_registry=InMemoryIntegrationAdapterRegistry(
+            {ExternalProvider.GITHUB: _FakeAdapter([_external_task_fixture(updated_at=now)])}
+        ),
+        event_publisher=cast(Any, _CapturePublisher()),
+        merge_policy=SyncMergePolicy(),
+    )
+
+    runs = run_async(
+        service.run_group_sync(
+            group_id=group_policy.group_id,
+            since=now - timedelta(hours=1),
+            strategy=SyncConflictStrategy.LAST_WRITE_WINS,
+        )
+    )
+
+    assert runs == ()
 
 
 def test_periodic_pull_loop_runs_until_stop_event_is_set() -> None:
@@ -279,4 +387,3 @@ def test_periodic_pull_loop_runs_until_stop_event_is_set() -> None:
     run_async(loop.run(stop_event))
 
     assert calls == [(ExternalProvider.GITHUB, now, SyncConflictStrategy.LAST_WRITE_WINS)]
-

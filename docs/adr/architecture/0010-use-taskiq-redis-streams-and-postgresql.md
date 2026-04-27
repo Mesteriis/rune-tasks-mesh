@@ -65,6 +65,13 @@ Responsibility boundaries:
 
 ## Follow-up work
 
-- [ ] define naming conventions for queues and job types
-- [ ] document retry, timeout, and dead-letter policy for `Taskiq`
+- [x] define naming conventions for queues and job types
+- [x] document retry policy for `Taskiq`
 - [ ] define how job outcome and execution history are stored in `PostgreSQL`
+
+Queue names are configured under `BROKER__*`. Runa Task Mesh uses
+`runa-task-mesh:sync` for sync work and `runa-task-mesh:backup` for backup
+work. Job types are `run_sync(group_id)`, `retry_failed_sync()` and
+`run_backup()`. Workers use Taskiq retry middleware with retry labels; domain
+outcomes that must survive broker retention, such as backup runs and backup
+events, are stored in PostgreSQL.

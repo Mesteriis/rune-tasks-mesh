@@ -36,6 +36,8 @@ function mockTaskMeshResponses() {
           {
             id: "group-1",
             name: "Runa Mesh",
+            type: "local",
+            sync_enabled: false,
             projects: [{ id: "project-1", group_id: "group-1", name: "Integration Control" }],
           },
         ],
@@ -52,6 +54,19 @@ function mockTaskMeshResponses() {
             tasks: [],
           },
         ],
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        status: "completed",
+        last_backup_at: "2026-04-27T10:00:00Z",
+        last_success_at: "2026-04-27T10:00:00Z",
+        last_error: null,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        local_groups: 1,
+        external_groups: 0,
+        sync_enabled_groups: 0,
+        external_links: 0,
+        conflicted_links: 0,
       })),
   );
 }

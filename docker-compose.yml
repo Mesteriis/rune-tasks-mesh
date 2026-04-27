@@ -53,6 +53,74 @@ services:
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
 
+  sync-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: backend
+    env_file:
+      - path: ./.env
+        required: false
+      - path: ./.env.example
+        required: false
+    environment:
+      DB__POSTGRES_DSN: postgresql+asyncpg://runa_task_mesh:runa_task_mesh@postgres:5432/runa_task_mesh
+      DB__REDIS_URL: redis://redis:6379/0
+      RUN_DB_MIGRATIONS: "false"
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    command: ["/usr/local/bin/taskq-sync-worker.sh"]
+
+  backup-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: backend
+    env_file:
+      - path: ./.env
+        required: false
+      - path: ./.env.example
+        required: false
+    environment:
+      DB__POSTGRES_DSN: postgresql+asyncpg://runa_task_mesh:runa_task_mesh@postgres:5432/runa_task_mesh
+      DB__REDIS_URL: redis://redis:6379/0
+      RUN_DB_MIGRATIONS: "false"
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    volumes:
+      - backup-worktree:/app/.runtime/backups
+    command: ["/usr/local/bin/taskq-backup-worker.sh"]
+
+  backup-scheduler:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: backend
+    env_file:
+      - path: ./.env
+        required: false
+      - path: ./.env.example
+        required: false
+    environment:
+      DB__POSTGRES_DSN: postgresql+asyncpg://runa_task_mesh:runa_task_mesh@postgres:5432/runa_task_mesh
+      DB__REDIS_URL: redis://redis:6379/0
+      RUN_DB_MIGRATIONS: "false"
+    depends_on:
+      backend:
+        condition: service_started
+      backup-worker:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    command: ["/usr/local/bin/taskq-backup-scheduler.sh"]
+
 volumes:
+  backup-worktree:
   postgres-data:
   redis-data:

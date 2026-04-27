@@ -1,13 +1,14 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from uuid import UUID
 
 from core.events import EventEnvelope, event_dispatcher
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from apps.sync.api.deps import SyncCommandServiceDep
-from apps.sync.contracts import NormalizedExternalTaskIn, SyncResultRead, SyncRunRead, SyncRunRequest
+from apps.sync.contracts import NormalizedExternalTaskIn, SyncResultRead, SyncRunRead, SyncRunRequest, SyncStatusRead
 from apps.tasks.domain import ExternalProvider
 
 router = APIRouter()
@@ -25,7 +26,7 @@ def _format_sse(event: EventEnvelope) -> str:
 
 
 async def _event_stream(request: Request) -> AsyncIterator[str]:
-    yield "event: stream_ready\ndata: {\"type\":\"stream_ready\"}\n\n"
+    yield 'event: stream_ready\ndata: {"type":"stream_ready"}\n\n'
     async with event_dispatcher.subscribe() as queue:
         while not await request.is_disconnected():
             try:
@@ -60,6 +61,20 @@ async def pull_provider_updates(
         since=payload.since,
         strategy=payload.strategy,
     )
+
+
+@sync_router.get("/status", response_model=SyncStatusRead, tags=["sync:read"])
+async def read_sync_status(command_service: SyncCommandServiceDep) -> SyncStatusRead:
+    return await command_service.read_status()
+
+
+@sync_router.post("/groups/{group_id}/run", response_model=tuple[SyncRunRead, ...], tags=["sync:write"])
+async def run_group_sync(
+    group_id: UUID,
+    payload: SyncRunRequest,
+    command_service: SyncCommandServiceDep,
+) -> tuple[SyncRunRead, ...]:
+    return await command_service.run_group_sync(group_id=group_id, since=payload.since, strategy=payload.strategy)
 
 
 router.include_router(events_router)

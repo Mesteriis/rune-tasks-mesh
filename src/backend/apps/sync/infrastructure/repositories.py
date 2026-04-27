@@ -1,12 +1,16 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
+from uuid import UUID
 
 from core.db import AsyncRepository
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.integrations.domain import ExternalTask
+from apps.projects.domain import ProjectGroupType
+from apps.projects.infrastructure.tables import project_groups_table, projects_table
 from apps.tasks.domain import ExternalLink, ExternalProvider, SyncPolicy, SyncState, Task, TaskStatus
 from apps.tasks.infrastructure.tables import external_links_table, tasks_table
 
@@ -62,6 +66,97 @@ class SyncRepository(AsyncRepository):
         result = await self.session.execute(select(tasks_table).where(tasks_table.c.id == link.task_id).limit(1))
         row = result.mappings().one_or_none()
         return _task_from_row(row) if row is not None else None
+
+    async def get_task_group_policy(self, task_id: UUID) -> "SyncGroupPolicy | None":
+        result = await self.session.execute(
+            select(
+                project_groups_table.c.id.label("group_id"),
+                project_groups_table.c.group_type,
+                project_groups_table.c.sync_enabled,
+            )
+            .select_from(
+                tasks_table.join(projects_table, tasks_table.c.project_id == projects_table.c.id).join(
+                    project_groups_table,
+                    projects_table.c.group_id == project_groups_table.c.id,
+                )
+            )
+            .where(tasks_table.c.id == task_id)
+            .limit(1)
+        )
+        row = result.mappings().one_or_none()
+        if row is None:
+            return None
+        return SyncGroupPolicy(
+            group_id=row["group_id"],
+            type=ProjectGroupType(row["group_type"]),
+            sync_enabled=row["sync_enabled"],
+        )
+
+    async def get_group_policy(self, group_id: UUID) -> "SyncGroupPolicy | None":
+        result = await self.session.execute(
+            select(project_groups_table.c.id, project_groups_table.c.group_type, project_groups_table.c.sync_enabled)
+            .where(project_groups_table.c.id == group_id)
+            .limit(1)
+        )
+        row = result.mappings().one_or_none()
+        if row is None:
+            return None
+        return SyncGroupPolicy(
+            group_id=row["id"],
+            type=ProjectGroupType(row["group_type"]),
+            sync_enabled=row["sync_enabled"],
+        )
+
+    async def list_group_providers(self, group_id: UUID) -> tuple[ExternalProvider, ...]:
+        result = await self.session.execute(
+            select(external_links_table.c.provider)
+            .select_from(
+                external_links_table.join(tasks_table, external_links_table.c.task_id == tasks_table.c.id)
+                .join(projects_table, tasks_table.c.project_id == projects_table.c.id)
+                .join(project_groups_table, projects_table.c.group_id == project_groups_table.c.id)
+            )
+            .where(project_groups_table.c.id == group_id)
+            .distinct()
+            .order_by(external_links_table.c.provider)
+        )
+        return tuple(ExternalProvider(row[0]) for row in result.all())
+
+    async def list_sync_enabled_group_ids(self) -> tuple[UUID, ...]:
+        result = await self.session.execute(
+            select(project_groups_table.c.id)
+            .where(
+                project_groups_table.c.group_type == ProjectGroupType.EXTERNAL.value,
+                project_groups_table.c.sync_enabled.is_(True),
+            )
+            .order_by(project_groups_table.c.name)
+        )
+        return tuple(row[0] for row in result.all())
+
+    async def read_status_counts(self) -> dict[str, int]:
+        local_groups = await self.session.scalar(
+            select(func.count()).select_from(project_groups_table).where(project_groups_table.c.group_type == "local")
+        )
+        external_groups = await self.session.scalar(
+            select(func.count())
+            .select_from(project_groups_table)
+            .where(project_groups_table.c.group_type == "external")
+        )
+        sync_enabled_groups = await self.session.scalar(
+            select(func.count()).select_from(project_groups_table).where(project_groups_table.c.sync_enabled.is_(True))
+        )
+        external_links = await self.session.scalar(select(func.count()).select_from(external_links_table))
+        conflicted_links = await self.session.scalar(
+            select(func.count())
+            .select_from(external_links_table)
+            .where(external_links_table.c.sync_state == "conflict")
+        )
+        return {
+            "local_groups": local_groups or 0,
+            "external_groups": external_groups or 0,
+            "sync_enabled_groups": sync_enabled_groups or 0,
+            "external_links": external_links or 0,
+            "conflicted_links": conflicted_links or 0,
+        }
 
     async def apply_external_task(self, *, task: Task, external_task: ExternalTask) -> Task:
         values: dict[str, object] = {
@@ -120,5 +215,15 @@ class SyncRepository(AsyncRepository):
         return _external_link_from_row(result.mappings().one())
 
 
-__all__ = ["SyncRepository"]
+@dataclass(slots=True, frozen=True)
+class SyncGroupPolicy:
+    group_id: UUID
+    type: ProjectGroupType
+    sync_enabled: bool
 
+    @property
+    def can_sync(self) -> bool:
+        return self.type == ProjectGroupType.EXTERNAL and self.sync_enabled
+
+
+__all__ = ["SyncGroupPolicy", "SyncRepository"]
