@@ -31,3 +31,4 @@ Current accepted ADRs:
 - [1103-sync-merge-policy.md](./1103-sync-merge-policy.md)
 - [1104-mcp-tool-adapter.md](./1104-mcp-tool-adapter.md)
 - [1105-telegram-thread-task-mapping.md](./1105-telegram-thread-task-mapping.md)
+- [1106-belovodye-task-flow-workspace.md](./1106-belovodye-task-flow-workspace.md)

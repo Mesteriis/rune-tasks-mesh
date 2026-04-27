@@ -40,6 +40,8 @@ interface TaskBoardState {
   error: string;
   newTaskTitle: string;
   draggedTaskId: string;
+  dropPulseColumnId: string;
+  recentTaskIds: string[];
   activity: ActivityItem[];
 }
 
@@ -61,9 +63,12 @@ export function useTaskBoard() {
     error: "",
     newTaskTitle: "",
     draggedTaskId: "",
+    dropPulseColumnId: "",
+    recentTaskIds: [],
     activity: [],
   });
   const eventSource = ref<EventSource | null>(null);
+  const pulseTimers: ReturnType<typeof globalThis.setTimeout>[] = [];
 
   const selectedProject = computed(() => (
     state.projects.find((project) => project.id === state.selectedProjectId) ?? null
@@ -83,6 +88,26 @@ export function useTaskBoard() {
 
   function findTask(taskId: string): TaskRead | null {
     return findTaskInBoard(state.board, taskId);
+  }
+
+  function markTaskPulse(taskId: string | undefined | null): void {
+    if (!taskId) {
+      return;
+    }
+
+    state.recentTaskIds = [taskId, ...state.recentTaskIds.filter((id) => id !== taskId)].slice(0, 12);
+    pulseTimers.push(globalThis.setTimeout(() => {
+      state.recentTaskIds = state.recentTaskIds.filter((id) => id !== taskId);
+    }, 1800));
+  }
+
+  function markColumnPulse(columnId: string): void {
+    state.dropPulseColumnId = columnId;
+    pulseTimers.push(globalThis.setTimeout(() => {
+      if (state.dropPulseColumnId === columnId) {
+        state.dropPulseColumnId = "";
+      }
+    }, 900));
   }
 
   async function initialize(): Promise<void> {
@@ -168,6 +193,7 @@ export function useTaskBoard() {
     );
     state.newTaskTitle = "";
     state.board = addTaskToBoard(state.board, optimisticTask, targetColumn.id);
+    markTaskPulse(optimisticTask.id);
     state.saving = true;
 
     try {
@@ -180,6 +206,7 @@ export function useTaskBoard() {
         sync_policy: "manual",
       });
       state.board = replaceTask(state.board, optimisticTask.id, created);
+      markTaskPulse(created.id);
       pushActivity("Task created", created.title);
     } catch (error: unknown) {
       state.error = normalizeError(error);
@@ -203,6 +230,8 @@ export function useTaskBoard() {
         status: statusForColumn(targetColumn),
       });
       state.board = replaceTask(state.board, task.id, moved);
+      markTaskPulse(moved.id);
+      markColumnPulse(targetColumn.id);
       pushActivity("Task moved", `${moved.title} -> ${targetColumn.name}`);
     } catch (error: unknown) {
       state.error = normalizeError(error);
@@ -212,6 +241,10 @@ export function useTaskBoard() {
 
   function startDrag(taskId: string): void {
     state.draggedTaskId = taskId;
+  }
+
+  function endDrag(): void {
+    state.draggedTaskId = "";
   }
 
   async function dropOnColumn(column: KanbanColumnRead): Promise<void> {
@@ -227,17 +260,30 @@ export function useTaskBoard() {
     const source = new EventSource("/api/v1/events/stream");
     eventSource.value = source;
 
-    for (const eventName of ["task_created", "task_updated", "task_moved", "external_update_received"]) {
+    for (const eventName of [
+      "task_created",
+      "task_updated",
+      "task_moved",
+      "external_update_received",
+      "sync_update_applied",
+      "sync_conflict",
+    ]) {
       source.addEventListener(eventName, (event) => {
         const payload = parseSsePayload(event);
-        pushActivity(eventName.replaceAll("_", " "), payload.payload?.task_id ?? "task event");
-        void loadBoard();
+        const taskId = payload.payload?.task_id;
+        pushActivity(eventName.replaceAll("_", " "), taskId ?? payload.payload?.external_id ?? "mesh event");
+        void loadBoard().then(() => {
+          markTaskPulse(taskId);
+        });
       });
     }
   }
 
   onBeforeUnmount(() => {
     eventSource.value?.close();
+    pulseTimers.forEach((timerId) => {
+      globalThis.clearTimeout(timerId);
+    });
   });
 
   return {
@@ -247,6 +293,7 @@ export function useTaskBoard() {
     selectProject,
     addTask,
     startDrag,
+    endDrag,
     dropOnColumn,
   };
 }
@@ -345,7 +392,7 @@ function randomId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function parseSsePayload(event: Event): { payload?: { task_id?: string } } {
+function parseSsePayload(event: Event): { payload?: { external_id?: string; task_id?: string } } {
   if (!(event instanceof MessageEvent) || typeof event.data !== "string") {
     return {};
   }

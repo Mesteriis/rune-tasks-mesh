@@ -29,8 +29,9 @@ FastAPI-served app container.
 - Internal async event dispatcher
 - SSE stream at `/api/v1/events/stream`
 - FastAPI-served Vue workspace at `/`
-- Kanban board with drag/drop moves, optimistic updates, project selector and
-  activity feed
+- Belovodye-themed Kanban control plane with drag/drop moves, optimistic
+  updates, top project selector, task-flow topology strip, provider sync
+  indicators and realtime activity timeline
 
 ## Architecture
 
@@ -125,6 +126,7 @@ docker build -f docker/Dockerfile --target backend .
 - Slice 4: sync engine and merge policies
 - Slice 5: MCP adapter tools
 - Slice 6: Telegram bot adapter
+- Design slice: Belovodye task-flow workspace over the FastAPI-served UI
 
 See the product ADRs under `docs/adr/product/` for the current architecture
 decisions.
