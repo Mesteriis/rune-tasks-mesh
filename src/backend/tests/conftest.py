@@ -67,6 +67,7 @@ def _clear_settings_cache() -> None:
 
 def _build_test_env(*, postgres_dsn: str, redis_url: str) -> dict[str, str]:
     return {
+        "APP__ENVIRONMENT": "test",
         "DB__POSTGRES_DSN": postgres_dsn,
         "DB__REDIS_URL": redis_url,
         "OBSERVABILITY__LOGS_ENABLED": "false",

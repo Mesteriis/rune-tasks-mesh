@@ -17,6 +17,10 @@ def _is_local_environment(environment: str) -> bool:
     return environment.strip().lower() in {"local", "dev", "development"}
 
 
+def _is_test_environment(environment: str) -> bool:
+    return environment.strip().lower() == "test"
+
+
 def create_app(*, settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI app from an explicit bootstrap path.
 
@@ -52,5 +56,6 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             readiness=f"{runtime_settings.api.prefix}/v1/system/readyz",
         )
 
-    mount_frontend(app)
+    if not _is_test_environment(runtime_settings.app.environment):
+        mount_frontend(app)
     return app
